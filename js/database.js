@@ -79,6 +79,11 @@ function loadDatabase(name) {
   if (raw) {
     try {
       data = JSON.parse(raw);
+    } catch (e) {
+      alert(t('invalid_json') + e.message);
+      return;
+    }
+    try {
       if (!data || typeof data !== 'object') {
         data = JSON.parse(JSON.stringify(BASIC_CV));
       }
@@ -139,7 +144,8 @@ function loadDatabase(name) {
       updateDbSelector();
       updateInstanceSelector();
     } catch (e) {
-      alert(t('invalid_json') + e.message);
+      console.error('Error loading database:', e);
+      alert((typeof t === 'function' ? t('error_loading_db', 'Error loading database: ') : 'Error loading database: ') + e.message);
     }
   } else {
     createPresetDatabase(name, 'basic');

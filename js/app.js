@@ -273,8 +273,14 @@ function importDatabaseFile(file) {
   if (!file) return;
   var reader = new FileReader();
   reader.onload = function(e) {
+    var imported;
     try {
-      var imported = JSON.parse(e.target.result);
+      imported = JSON.parse(e.target.result);
+    } catch(err) {
+      alert(t('invalid_json') + err.message);
+      return;
+    }
+    try {
       if (typeof CvIntegrityChecker === 'object' && CvIntegrityChecker) {
         var report = CvIntegrityChecker.validate(imported);
         if (report.totals.errors > 0 || report.totals.warnings > 0) {
@@ -291,7 +297,8 @@ function importDatabaseFile(file) {
       loadDatabase(name);
       alert(t('import_success', { name: name }));
     } catch(err) {
-      alert(t('invalid_json') + err.message);
+      console.error("Error processing imported database:", err);
+      alert((state.langFilter === 'es' ? 'Error al procesar el archivo: ' : 'Error processing file: ') + err.message);
     }
   };
   reader.readAsText(file);

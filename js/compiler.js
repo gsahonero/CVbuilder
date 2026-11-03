@@ -77,7 +77,7 @@ function renderTemplate(template, data, escapeFn) {
         if (!activeItems.length) return '';
         
         return activeItems.map(function(item) {
-          var itemContext = prepareContext(item, data);
+          var itemContext = prepareContext(item, data, escapeFn === texEscape ? 'latex' : 'html');
           return renderTemplate(innerContent, itemContext, escapeFn);
         }).join('\n');
       }
@@ -168,20 +168,21 @@ function getPathValue(path, obj) {
   return current;
 }
 
-function prepareContext(item, parentData) {
+function prepareContext(item, parentData, format) {
   if (!isObj(item)) {
     return { value: item, _parent: parentData };
   }
   var ctx = Object.assign({ _parent: parentData }, item);
   
+  var isLatex = (format === 'latex');
   var start = String(item.start || '').trim();
   var end = String(item.end || '').trim();
   if (start && end) {
     ctx.date_paren = start + ' (' + end + ')';
-    ctx.date_dash = (format === 'latex') ? (start + '--' + end) : (start + '&mdash;' + end);
+    ctx.date_dash = isLatex ? (start + '--' + end) : (start + '&mdash;' + end);
   } else {
     ctx.date_paren = start || end || '';
-    ctx.date_dash = (format === 'latex') ? (start || end || '') : String(start || end || '').replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
+    ctx.date_dash = isLatex ? (start || end || '') : String(start || end || '').replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
   }
   
   if (Array.isArray(item.courses)) {
@@ -438,7 +439,7 @@ function buildTemplateContext(format) {
     var val = root[key];
     if (Array.isArray(val)) {
       root[key] = val.map(function(item, idx) {
-        var prepped = prepareContext(item, root);
+        var prepped = prepareContext(item, root, format);
         if (isObj(prepped)) {
           prepped._idx = idx;
           prepped._item_id = key + '-' + idx;
