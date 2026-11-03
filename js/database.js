@@ -7,7 +7,7 @@ var DEFAULT_STYLE = {
   latexTemplate: '',
   htmlTemplate: '',
   mappers: {},
-  theme: { accentColor: '#2563eb', font: 'sans', textAlign: 'left', photoLeftOffset: 40, photoTopOffset: 0 }
+  theme: { accentColor: '#2563eb', font: 'sans', textAlign: 'left', pageSize: 'a4', photoLeftOffset: 40, photoTopOffset: 0 }
 };
 
 // ── DATABASE (CV) CRUD ──
@@ -223,6 +223,7 @@ function saveActiveStyle() {
   styleObj.theme.accentColor = state.themeAccentColor;
   styleObj.theme.font = state.themeFont;
   styleObj.theme.textAlign = state.themeTextAlign || 'left';
+  styleObj.theme.pageSize = state.themePageSize || 'a4';
   styleObj.theme.headerSpacer = state.headerSpacer !== undefined ? state.headerSpacer : 20;
   styleObj.theme.photoLeftOffset = state.photoLeftOffset !== undefined ? state.photoLeftOffset : 40;
   styleObj.theme.photoTopOffset = state.photoTopOffset !== undefined ? state.photoTopOffset : 0;
@@ -251,6 +252,7 @@ function applyStyleToUI(styleObj) {
   state.themeAccentColor = theme.accentColor || '#2563eb';
   state.themeFont = theme.font || 'sans';
   state.themeTextAlign = theme.textAlign || 'left';
+  state.themePageSize = theme.pageSize || 'a4';
   state.headerSpacer = (theme.headerSpacer !== undefined) ? theme.headerSpacer : 20;
   state.photoLeftOffset = (theme.photoLeftOffset !== undefined) ? theme.photoLeftOffset : 40;
   state.photoTopOffset = (theme.photoTopOffset !== undefined) ? theme.photoTopOffset : 0;
@@ -259,6 +261,7 @@ function applyStyleToUI(styleObj) {
   if (el('themeAccentHex')) el('themeAccentHex').value = state.themeAccentColor;
   if (el('themeFontSelect')) el('themeFontSelect').value = state.themeFont;
   if (el('themeTextAlignSelect')) el('themeTextAlignSelect').value = state.themeTextAlign;
+  if (el('themePageSizeSelect')) el('themePageSizeSelect').value = state.themePageSize;
   if (el('headerSpacerSlider')) el('headerSpacerSlider').value = state.headerSpacer;
   if (el('headerSpacerVal')) el('headerSpacerVal').textContent = state.headerSpacer + 'px';
   if (el('photoLeftSlider')) el('photoLeftSlider').value = state.photoLeftOffset;

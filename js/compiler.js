@@ -1,17 +1,18 @@
 function getSectionDefaultTitle(key) {
+  var baseKey = String(key || '').split('@')[0].trim().toLowerCase();
   var isDocEs = (typeof state !== 'undefined' && state.langFilter === 'es') || (typeof state !== 'undefined' && state.sections && Object.keys(state.sections).some(function(k) {
     var title = (state.sections[k] && state.sections[k].title) || '';
     return /educaci[oó]n|experiencia|habilidades|idiomas|proyectos/i.test(title);
   }));
   if (isDocEs) {
-    if (key === 'skills') return 'Habilidades';
-    if (key === 'languages') return 'Idiomas';
-    if (key === 'education') return 'Educación';
-    if (key === 'work_experience' || key === 'experience') return 'Experiencia Laboral';
-    if (key === 'publications' || key === 'publication') return 'Publicaciones';
-    if (key === 'projects' || key === 'project') return 'Proyectos';
+    if (baseKey === 'skills') return 'Habilidades';
+    if (baseKey === 'languages') return 'Idiomas';
+    if (baseKey === 'education') return 'Educación';
+    if (baseKey === 'work_experience' || baseKey === 'experience') return 'Experiencia Laboral';
+    if (baseKey === 'publications' || baseKey === 'publication') return 'Publicaciones';
+    if (baseKey === 'projects' || baseKey === 'project') return 'Proyectos';
   }
-  return human(key);
+  return human(baseKey || key);
 }
 
 function getPropertyName(itemPath, fallbackKey) {
@@ -177,10 +178,10 @@ function prepareContext(item, parentData) {
   var end = String(item.end || '').trim();
   if (start && end) {
     ctx.date_paren = start + ' (' + end + ')';
-    ctx.date_dash = start + '--' + end;
+    ctx.date_dash = (format === 'latex') ? (start + '--' + end) : (start + '&mdash;' + end);
   } else {
     ctx.date_paren = start || end || '';
-    ctx.date_dash = start || end || '';
+    ctx.date_dash = (format === 'latex') ? (start || end || '') : String(start || end || '').replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
   }
   
   if (Array.isArray(item.courses)) {
@@ -241,6 +242,10 @@ function htmlEscape(s) {
   str = str.replace(/\\url\{([^{}]*)\}/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
 
   str = str
+    .replace(/\\(?:text)?emdash/g, '&mdash;')
+    .replace(/\\(?:text)?endash/g, '&ndash;')
+    .replace(/---/g, '&mdash;')
+    .replace(/--/g, '&mdash;')
     .replace(/\\textquotedblleft/g, '“')
     .replace(/\\textquotedblright/g, '”')
     .replace(/\\\\/g, '<br>')
@@ -452,6 +457,10 @@ function buildTemplateContext(format) {
     textAlignFlexCss: getTextAlignFlexCss(state.themeTextAlign),
     textAlignLatex: getTextAlignLatex(state.themeTextAlign),
     textAlign: state.themeTextAlign || 'left',
+    pageSize: state.themePageSize || 'a4',
+    pageSizeLatex: getPageSizeLatex(state.themePageSize),
+    pageSizeCss: getPageSizeCss(state.themePageSize),
+    bodyMaxWidthCss: getBodyMaxWidthCss(state.themePageSize),
     headerSpacer: state.headerSpacer !== undefined ? state.headerSpacer : 20,
     photoLeftOffset: state.photoLeftOffset !== undefined ? state.photoLeftOffset : 40,
     photoTopOffset: state.photoTopOffset !== undefined ? state.photoTopOffset : 0
@@ -651,7 +660,9 @@ function renderAutoSectionHtml(key, val) {
   if (!val) return '';
   
   var title = (state.sections[key] && state.sections[key].title) || getSectionDefaultTitle(key);
-  var html = '<section id="section-' + key + '">\n  <h2>' + htmlEscape(title) + '</h2>\n';
+  var safeKey = String(key).replace(/[^a-zA-Z0-9_-]/g, '_');
+  var baseKey = String(key || '').split('@')[0].trim().toLowerCase();
+  var html = '<section id="section-' + safeKey + '">\n  <h2>' + htmlEscape(title) + '</h2>\n';
   
   if (isObj(val) && !Array.isArray(val)) {
     var visVal = getVisibleObject(val, key);
@@ -717,13 +728,14 @@ function renderAutoSectionHtml(key, val) {
         if (!it) return;
 
         if (!isObj(it)) {
-          html += '  <div class="entry" id="item-' + key + '-' + realIdx + '">' + htmlEscape(String(it)) + '</div>\n';
+          html += '  <div class="entry" id="item-' + safeKey + '-' + realIdx + '">' + htmlEscape(String(it)) + '</div>\n';
           return;
         }
 
         var spacer = (state.headerSpacer !== undefined) ? state.headerSpacer : 20;
 
-        if (key === 'languages' || (it.language && !it.role && !it.degree && !it.organization && !it.institution)) {
+        var isLangKey = (baseKey === 'languages' || baseKey === 'idiomas');
+        if (isLangKey || (it.language && !it.role && !it.degree && !it.organization && !it.institution)) {
           var langName = it.language || it.name || '';
           var profStr = '';
           if (isObj(it.proficiency)) {
@@ -736,17 +748,28 @@ function renderAutoSectionHtml(key, val) {
           } else {
             profStr = String(it.proficiency || it.fluency || it.level || '');
           }
-          html += '  <div class="entry" id="item-' + key + '-' + realIdx + '">\n';
-          html += '    <div class="entry-header" style="display:flex; justify-content:space-between; align-items:baseline; gap:' + spacer + 'px;">\n';
-          html += '      <span style="font-weight:600;">' + htmlEscape(langName) + '</span>\n';
-          if (profStr) html += '      <span style="color:#666; font-style:italic;">' + htmlEscape(profStr) + '</span>\n';
-          html += '    </div>\n';
-          html += '  </div>\n';
-          return;
+          var descStr = it.description || it.details || it.summary || it.value || it.text || it.content || '';
+          var descHtml = descStr ? (typeof parseMarkdown === 'function' ? parseMarkdown(descStr) : htmlEscape(descStr)) : '';
+
+          if (langName || profStr || descHtml) {
+            html += '  <div class="entry" id="item-' + safeKey + '-' + realIdx + '">\n';
+            if (langName || profStr) {
+              html += '    <div class="entry-header" style="display:flex; justify-content:space-between; align-items:baseline; gap:' + spacer + 'px;">\n';
+              html += '      <span style="font-weight:600;">' + htmlEscape(langName) + '</span>\n';
+              if (profStr) html += '      <span style="color:#666; font-style:italic;">' + htmlEscape(profStr) + '</span>\n';
+              html += '    </div>\n';
+            }
+            if (descHtml) {
+              html += '    <div class="entry-description">' + descHtml + '</div>\n';
+            }
+            html += '  </div>\n';
+            return;
+          }
         }
 
         var headerLeft = it.role || it.position || it.degree || it.title || it.language || it.name || it.label || it.category || it.course_area || it.project || '';
-        var headerRight = joinDate(it.start, it.end, 'dash') || it.year || it.date || '';
+        var headerRight = joinDate(it.start, it.end, 'html') || it.year || it.date || '';
+        if (headerRight) headerRight = headerRight.replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
         
         var orgInstDept = '';
         var orgParts = [it.organization || it.institution, it.department, it.location].filter(Boolean);
@@ -761,9 +784,9 @@ function renderAutoSectionHtml(key, val) {
         if (it.dissertation) {
           descParts.push('<em>Dissertation:</em> ' + htmlEscape(it.dissertation));
         }
-        var mainDesc = it.description || it.details || it.summary || '';
+        var mainDesc = it.description || it.details || it.summary || it.value || it.text || it.content || '';
         if (mainDesc) {
-          descParts.push(htmlEscape(mainDesc));
+          descParts.push(typeof parseMarkdown === 'function' ? parseMarkdown(mainDesc) : htmlEscape(mainDesc));
         }
         if (Array.isArray(it.highlights) && it.highlights.length) {
           var hlHtml = ['<ul class="cv-bullet-list" style="margin:4px 0; padding-left:18px; list-style-type:disc">'];
@@ -783,11 +806,13 @@ function renderAutoSectionHtml(key, val) {
 
         if (!headerLeft && !headerRight && !subheader && !desc) return;
 
-        html += '  <div class="entry" id="item-' + key + '-' + realIdx + '">\n';
-        html += '    <div class="entry-header" style="display:flex; justify-content:space-between; align-items:baseline; gap:' + spacer + 'px;">\n';
-        html += '      <span>' + htmlEscape(headerLeft + (subheader ? ' - ' + subheader : '')) + '</span>\n';
-        if (headerRight) html += '      <span style="white-space:nowrap;">' + htmlEscape(headerRight) + '</span>\n';
-        html += '    </div>\n';
+        html += '  <div class="entry" id="item-' + safeKey + '-' + realIdx + '">\n';
+        if (headerLeft || headerRight || subheader) {
+          html += '    <div class="entry-header" style="display:flex; justify-content:space-between; align-items:baseline; gap:' + spacer + 'px;">\n';
+          html += '      <span>' + htmlEscape(headerLeft + (subheader ? ' - ' + subheader : '')) + '</span>\n';
+          if (headerRight) html += '      <span style="white-space:nowrap;">' + htmlEscape(headerRight) + '</span>\n';
+          html += '    </div>\n';
+        }
         if (desc) html += '    <div class="entry-description">' + desc + '</div>\n';
         html += '  </div>\n';
       });
@@ -809,6 +834,7 @@ function renderAutoSectionLatex(key, val) {
   if (!val) return '';
   
   var title = (state.sections[key] && state.sections[key].title) || getSectionDefaultTitle(key);
+  var baseKey = String(key || '').split('@')[0].trim().toLowerCase();
   var tex = '\\section{' + latexText(title) + '}\n';
   
   if (isObj(val) && !Array.isArray(val)) {
@@ -873,7 +899,8 @@ function renderAutoSectionLatex(key, val) {
           return;
         }
 
-        if (key === 'languages' || (it.language && !it.role && !it.degree && !it.organization && !it.institution)) {
+        var isLangKey = (baseKey === 'languages' || baseKey === 'idiomas');
+        if (isLangKey || (it.language && !it.role && !it.degree && !it.organization && !it.institution)) {
           var langName = latexText(it.language || it.name || '');
           var profStr = '';
           if (isObj(it.proficiency)) {
@@ -886,8 +913,19 @@ function renderAutoSectionLatex(key, val) {
           } else {
             profStr = latexText(String(it.proficiency || it.fluency || it.level || ''));
           }
-          tex += '\\cvitemwithcomment{' + langName + '}{' + profStr + '}{}\n';
-          return;
+          var descStr = it.description || it.details || it.summary || it.value || it.text || it.content || '';
+          if (langName || profStr || descStr) {
+            if (langName) {
+              if (descStr) {
+                tex += '\\cvitem{' + langName + '}{' + (profStr ? '\\textit{' + profStr + '} ' : '') + latexText(descStr) + '}\n';
+              } else {
+                tex += '\\cvitemwithcomment{' + langName + '}{' + profStr + '}{}\n';
+              }
+            } else if (descStr) {
+              tex += '\\cvitem{}{' + latexText(descStr) + '}\n';
+            }
+            return;
+          }
         }
 
         var dateStr = joinDate(it.start, it.end, 'dash') || latexText(it.year || it.date || '');
@@ -905,7 +943,7 @@ function renderAutoSectionLatex(key, val) {
         if (it.dissertation) {
           texDescParts.push('Dissertation: \\textit{' + latexText(it.dissertation) + '}');
         }
-        var mainTexDesc = latexText(it.description || it.details || it.summary || '');
+        var mainTexDesc = latexText(it.description || it.details || it.summary || it.value || it.text || it.content || '');
         if (mainTexDesc) {
           texDescParts.push(mainTexDesc);
         }
@@ -925,7 +963,11 @@ function renderAutoSectionLatex(key, val) {
 
         var desc = texDescParts.join('\n\n');
         
-        tex += '\\cventry{' + dateStr + '}{' + title1 + '}{' + title2 + '}{' + locStr + '}{' + deptStr + '}{' + desc + '}\n';
+        if (!title1 && !title2 && !dateStr && !locStr && !deptStr && desc) {
+          tex += '\\cvitem{}{' + desc + '}\n';
+        } else {
+          tex += '\\cventry{' + dateStr + '}{' + title1 + '}{' + title2 + '}{' + locStr + '}{' + deptStr + '}{' + desc + '}\n';
+        }
       });
     }
   } else if (typeof val === 'string') {
@@ -989,6 +1031,33 @@ function getTextAlignLatex(align) {
   }
 }
 
+function getPageSizeLatex(pageSize) {
+  switch(pageSize) {
+    case 'letter': return 'letterpaper';
+    case 'legal': return 'legalpaper';
+    case 'a4':
+    default: return 'a4paper';
+  }
+}
+
+function getPageSizeCss(pageSize) {
+  switch(pageSize) {
+    case 'letter': return 'size: letter; margin: 0.75in;';
+    case 'legal': return 'size: legal; margin: 0.75in;';
+    case 'a4':
+    default: return 'size: A4; margin: 20mm;';
+  }
+}
+
+function getBodyMaxWidthCss(pageSize) {
+  switch(pageSize) {
+    case 'letter': return '816px';
+    case 'legal': return '816px';
+    case 'a4':
+    default: return '800px';
+  }
+}
+
 function renderHtmlContent() {
   if (!Object.keys(data).length) return 'Upload or create a CV database to generate HTML.';
   var tplText = (el('htmlTplEditor') && el('htmlTplEditor').value) || DEFAULT_HTML_TEMPLATE;
@@ -1000,7 +1069,16 @@ function renderHtmlContent() {
     }
   }
   var context = buildTemplateContext('html');
-  return renderTemplate(tplText, context, htmlEscape);
+  var rendered = renderTemplate(tplText, context, htmlEscape);
+  var pageSizeCssRule = getPageSizeCss(state.themePageSize);
+  var bodyMaxWidth = getBodyMaxWidthCss(state.themePageSize);
+  var pageSizeStyleTag = '<style id="cv-pagesize-style">@page { ' + pageSizeCssRule + ' } body { max-width: ' + bodyMaxWidth + ' !important; }</style>';
+  if (rendered.indexOf('</head>') !== -1) {
+    rendered = rendered.replace('</head>', '  ' + pageSizeStyleTag + '\n</head>');
+  } else {
+    rendered = pageSizeStyleTag + rendered;
+  }
+  return rendered;
 }
 
 function findIframeSectionTarget(doc, sectionKey) {
@@ -1033,10 +1111,9 @@ function isElementInIframeViewport(targetEl, win) {
     var viewW = win.innerWidth || (win.document && win.document.documentElement ? win.document.documentElement.clientWidth : 1200);
     
     return (
-      rect.top >= 0 &&
-      rect.bottom <= viewH &&
-      rect.left >= 0 &&
-      rect.right <= viewW
+      rect.top >= 20 &&
+      rect.top <= (viewH - 40) &&
+      rect.bottom >= 30
     );
   } catch (e) {
     return false;
@@ -1068,6 +1145,33 @@ function findIframeItemTarget(doc, propPath) {
   return findIframeSectionTarget(doc, sectionKey);
 }
 
+var currentActivePropPath = null;
+
+function applyActivePreviewEmphasis(doc, propPath) {
+  if (!doc || !propPath) return;
+  try {
+    var target = findIframeItemTarget(doc, propPath);
+    if (!target) return;
+
+    var prevs = doc.querySelectorAll('[data-preview-active="true"]');
+    prevs.forEach(function(el) {
+      if (el !== target) {
+        el.removeAttribute('data-preview-active');
+        el.style.outline = 'none';
+        el.style.boxShadow = 'none';
+      }
+    });
+
+    target.setAttribute('data-preview-active', 'true');
+    target.style.transition = 'outline 0.25s ease, box-shadow 0.25s ease';
+    target.style.outline = '2.5px solid #2563eb';
+    target.style.borderRadius = '6px';
+    target.style.boxShadow = '0 0 12px rgba(37, 99, 235, 0.35)';
+  } catch (e) {
+    console.warn('Could not apply active preview emphasis:', e);
+  }
+}
+
 var lastFocusedItemPath = null;
 
 function focusHtmlPreviewItem(propPath, force) {
@@ -1075,10 +1179,7 @@ function focusHtmlPreviewItem(propPath, force) {
   if (!frame || !propPath) return;
 
   var cleanPath = String(propPath).trim();
-  if (!force && lastFocusedItemPath === cleanPath) {
-    return;
-  }
-  lastFocusedItemPath = cleanPath;
+  currentActivePropPath = cleanPath;
 
   if (frame.contentWindow) {
     try {
@@ -1092,21 +1193,13 @@ function focusHtmlPreviewItem(propPath, force) {
     if (doc) {
       var target = findIframeItemTarget(doc, cleanPath);
       if (target) {
+        applyActivePreviewEmphasis(doc, cleanPath);
+
         if (!force && isElementInIframeViewport(target, win)) {
           return;
         }
 
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.style.transition = 'outline 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease';
-        target.style.outline = '2.5px solid #2563eb';
-        target.style.borderRadius = '6px';
-        target.style.boxShadow = '0 0 12px rgba(37, 99, 235, 0.3)';
-        setTimeout(function() {
-          if (target) {
-            target.style.outline = 'none';
-            target.style.boxShadow = 'none';
-          }
-        }, 1800);
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
   } catch (e) {
@@ -1141,13 +1234,13 @@ function focusHtmlPreviewSection(targetSectionId, force) {
         }
 
         lastFocusedSection = rawKey;
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         target.style.transition = 'outline 0.3s ease, box-shadow 0.3s ease';
         target.style.outline = '2.5px solid #2563eb';
         target.style.borderRadius = '6px';
         target.style.boxShadow = '0 0 12px rgba(37, 99, 235, 0.25)';
         setTimeout(function() {
-          if (target) {
+          if (target && target.getAttribute('data-preview-active') !== 'true') {
             target.style.outline = 'none';
             target.style.boxShadow = 'none';
           }
@@ -1170,6 +1263,17 @@ function updateHtmlPreviewContent() {
       var parser = new DOMParser();
       var parsedDoc = parser.parseFromString(newHtml, 'text/html');
       if (parsedDoc && parsedDoc.body) {
+        // Sync page size style tag if present
+        var existingPageStyle = doc.getElementById('cv-pagesize-style');
+        var newPageStyle = parsedDoc.getElementById('cv-pagesize-style');
+        if (newPageStyle) {
+          if (existingPageStyle) {
+            existingPageStyle.innerHTML = newPageStyle.innerHTML;
+          } else if (doc.head) {
+            doc.head.appendChild(doc.importNode(newPageStyle, true));
+          }
+        }
+
         // 1. Remove sections/elements from iframe doc that no longer exist in parsedDoc
         var existingSections = doc.body.querySelectorAll('section[id], header[id]');
         existingSections.forEach(function(existingSec) {
@@ -1219,6 +1323,11 @@ function updateHtmlPreviewContent() {
             frame.contentWindow.scrollTo(0, currentScroll);
           }
         }
+
+        // 5. Re-apply emphasis on active preview item so real-time typing keeps the highlight!
+        if (currentActivePropPath) {
+          applyActivePreviewEmphasis(doc, currentActivePropPath);
+        }
       }
     }
   } catch (e) {
@@ -1232,17 +1341,25 @@ function renderHtmlPreview(targetSectionId) {
   if (!frame) return;
 
   var html = renderHtmlContent();
-  frame._isSrcdocLoading = true;
-  frame.onload = function() {
-    frame._isSrcdocLoading = false;
-  };
-  frame.srcdoc = html;
-
-  var secKey = targetSectionId || (typeof state !== 'undefined' && state.activeSection);
-  if (secKey) {
-    setTimeout(function() {
+  var hasDoc = frame.contentDocument && frame.contentDocument.body && frame.contentDocument.body.children.length > 0;
+  if (!frame.srcdoc || !hasDoc) {
+    frame._isSrcdocLoading = true;
+    frame.onload = function() {
+      frame._isSrcdocLoading = false;
+      var secKey = targetSectionId || (typeof state !== 'undefined' && state.activeSection);
+      if (secKey) {
+        setTimeout(function() {
+          focusHtmlPreviewSection(secKey, true);
+        }, 150);
+      }
+    };
+    frame.srcdoc = html;
+  } else {
+    updateHtmlPreviewContent();
+    var secKey = targetSectionId || (typeof state !== 'undefined' && state.activeSection);
+    if (secKey) {
       focusHtmlPreviewSection(secKey, true);
-    }, 150);
+    }
   }
 }
 
@@ -1250,7 +1367,11 @@ function latexText(x){ return texEscape(String(x==null?'':x)); }
 function latexRaw(x){ return String(x==null?'':x); }
 function joinDate(start,end,mode){
   mode=mode||'dash'; start=String(start||'').trim(); end=String(end||'').trim();
-  if(start&&end) return mode==='paren'?start+' ('+end+')':start+'--'+end;
+  if(start&&end) {
+    if (mode === 'paren') return start + ' (' + end + ')';
+    if (mode === 'html' || mode === 'emdash') return start + '&mdash;' + end;
+    return start + '--' + end;
+  }
   return start||end||'';
 }
 function cvitem(label,content){ return '\\cvitem{'+label+'}{'+content+'}'; }
@@ -1311,6 +1432,8 @@ function renderLatexCode() {
   if (tplText.indexOf('{{#basics.photo}}') !== -1) {
     tplText = tplText.replace('{{#basics.photo}}', '{{#has_photo}}').replace('{{/basics.photo}}', '{{/has_photo}}').replace('{{{basics.photo}}}', '{{{photo_filename}}}');
   }
+  var targetPaper = getPageSizeLatex(state.themePageSize);
+  tplText = tplText.replace(/\b(a4paper|letterpaper|legalpaper)\b/g, targetPaper);
   var context = buildTemplateContext('latex');
   return renderTemplate(tplText, context, texEscape);
 }
@@ -1325,14 +1448,13 @@ function renderLatex() {
   var prevEl = el('latexPreview');
   if (prevEl) prevEl.textContent = rendered;
 
-  if (typeof updateHtmlPreviewContent === 'function') {
-    updateHtmlPreviewContent();
-  }
   var frame = el('htmlPreviewFrame');
   if (frame && typeof renderHtmlContent === 'function') {
-    var htmlContent = renderHtmlContent();
-    if (!frame.srcdoc || frame.srcdoc !== htmlContent) {
-      frame.srcdoc = htmlContent;
+    var hasDoc = frame.contentDocument && frame.contentDocument.body && frame.contentDocument.body.children.length > 0;
+    if (!frame.srcdoc || !hasDoc) {
+      frame.srcdoc = renderHtmlContent();
+    } else if (typeof updateHtmlPreviewContent === 'function') {
+      updateHtmlPreviewContent();
     }
   }
 

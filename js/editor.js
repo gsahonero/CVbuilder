@@ -204,7 +204,7 @@ function makeInputWrapper(propPath, pathArray, masterVal, isTextarea) {
       + '</div>';
   }
   
-  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start"><div class="mono" style="margin-top: 6px">value</div>' + inputHtml + '</div>' + overrideControls;
+  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start; width: 100%;">' + inputHtml + '</div>' + overrideControls;
   
   var inputEl = wrapper.querySelector('input, textarea');
   var secKey = propPath.split('.')[0];
@@ -977,6 +977,7 @@ function renderObjectFields(path,obj){
   var isEs = state.langFilter === 'es';
   Object.entries(obj).forEach(function(entry){
     var key=entry[0],val=entry[1];
+    if(key==='selected' || key==='lang' || key==='id') return;
     var propPath=section+'.'+path.slice(1).concat(key).join('.');
     if(Array.isArray(val)){
       var block=document.createElement('div'); block.className='card';
@@ -1188,13 +1189,14 @@ function renderArrayFields(key,arr){
       if (isObj(item) && item.lang && item.lang !== 'all' && item.lang !== state.langFilter) return;
     }
     var entry=document.createElement('div'); entry.className='entry'; entry.id=slugId(key,i);
+    if (isObj(item) && item.id) entry.dataset.entryId = item.id;
     var label=(isObj(item)?(item.title||item.degree||item.role||item.organization||item.institution||item.language||item.description):String(item||''))||('#'+(i+1));
     
     var isIncluded = !isObj(item) || item.selected !== false;
     var isEmpty = false;
     if (isObj(item)) {
       var textFields = Object.entries(item).filter(function(fe) {
-        return fe[0] !== 'selected' && fe[0] !== 'lang' && !Array.isArray(fe[1]);
+        return fe[0] !== 'selected' && fe[0] !== 'lang' && fe[0] !== 'id' && !Array.isArray(fe[1]);
       });
       if (textFields.length > 0) {
         var hasContent = textFields.some(function(fe) {
@@ -1271,7 +1273,7 @@ function renderArrayFields(key,arr){
     var body=entry.querySelector('.entrybody');
     if(isObj(item)){
       Object.entries(item).forEach(function(fe){
-        var field=fe[0],val=fe[1]; if(field==='selected' || field==='lang') return;
+        var field=fe[0],val=fe[1]; if(field==='selected' || field==='lang' || field==='id') return;
         var propPath=key+'.'+i+'.'+field;
         if(Array.isArray(val)){
           var block=document.createElement('div'); block.className='card';

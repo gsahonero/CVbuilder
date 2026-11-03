@@ -1038,7 +1038,11 @@ function parseMarkdown(text) {
   var html = str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/\\(?:text)?emdash/g, '&mdash;')
+    .replace(/\\(?:text)?endash/g, '&ndash;')
+    .replace(/---/g, '&mdash;')
+    .replace(/--/g, '&mdash;');
 
   html = html.replace(/```([a-z]*)\n?([\s\S]*?)```/gi, function(match, lang, code) {
     return '<pre style="background:var(--color-surface-offset); padding:8px 10px; border-radius:var(--radius-sm); font-family:monospace; font-size:11px; overflow-x:auto; margin:6px 0; border:1px solid oklch(from var(--color-text) l c h / .1)"><code>' + code.trim() + '</code></pre>';

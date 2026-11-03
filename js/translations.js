@@ -266,6 +266,14 @@ function updateUITranslations() {
     alignSelect.options[2].textContent = isEs ? 'Centrado' : 'Center Aligned';
     alignSelect.options[3].textContent = isEs ? 'Alineado a la Derecha' : 'Right Aligned';
   }
+  var pageSizeLbl = el('themePageSizeSelectLbl');
+  if (pageSizeLbl) pageSizeLbl.textContent = isEs ? 'Tamaño de Página' : 'Page Size';
+  var pageSizeSelect = el('themePageSizeSelect');
+  if (pageSizeSelect && pageSizeSelect.options.length >= 3) {
+    pageSizeSelect.options[0].textContent = isEs ? 'A4 (210 × 297 mm)' : 'A4 (210 × 297 mm)';
+    pageSizeSelect.options[1].textContent = isEs ? 'Carta / US Letter (8.5 × 11 in)' : 'US Letter (8.5 × 11 in)';
+    pageSizeSelect.options[2].textContent = isEs ? 'Oficio / US Legal (8.5 × 14 in)' : 'US Legal (8.5 × 14 in)';
+  }
   var photoPosTitle = el('photoPosSectionTitle');
   if (photoPosTitle) photoPosTitle.textContent = isEs ? 'Posición de Foto de Perfil' : 'Profile Photo Positioning';
   var photoLeftLbl = el('photoLeftSliderLbl');

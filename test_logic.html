@@ -949,7 +949,7 @@
           
           var compiledLatex = doc.getElementById('latexPreview').textContent;
           var frame = doc.getElementById('htmlPreviewFrame');
-          var compiledHtml = frame ? (frame.srcdoc || '') : '';
+          var compiledHtml = frame ? ((frame.contentDocument && frame.contentDocument.body ? frame.contentDocument.body.innerHTML : '') || frame.srcdoc || '') : '';
           
           var passed = compiledLatex.indexOf("Ph.D. Quantum Computing") !== -1 && compiledHtml.indexOf("Ph.D. Quantum Computing") !== -1;
           

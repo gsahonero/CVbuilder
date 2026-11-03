@@ -944,6 +944,7 @@ el('customizerPresetsBtn') && (el('customizerPresetsBtn').onclick = function() {
         if (el('themeAccentHex')) el('themeAccentHex').value = state.themeAccentColor;
         if (el('themeFontSelect')) el('themeFontSelect').value = state.themeFont;
         if (el('themeTextAlignSelect')) el('themeTextAlignSelect').value = state.themeTextAlign;
+        if (el('themePageSizeSelect')) el('themePageSizeSelect').value = state.themePageSize || 'a4';
 
         saveActiveStyle();
         renderAll();
@@ -1971,6 +1972,13 @@ el('themeFontSelect').onchange = function(e) {
 if (el('themeTextAlignSelect')) {
   el('themeTextAlignSelect').onchange = function(e) {
     state.themeTextAlign = e.target.value;
+    saveActiveStyle();
+    renderAll();
+  };
+}
+if (el('themePageSizeSelect')) {
+  el('themePageSizeSelect').onchange = function(e) {
+    state.themePageSize = e.target.value;
     saveActiveStyle();
     renderAll();
   };
