@@ -13,10 +13,6 @@ var ATSChecker = (function() {
     'architected', 'negotiated', 'streamlined', 'pioneered', 'quantified', 'overhauled'
   ];
 
-  function isObj(o) {
-    return typeof o === 'object' && o !== null;
-  }
-
   function resolveVal(path, masterVal) {
     if (typeof getInstanceValue === 'function') {
       return getInstanceValue(path, masterVal);

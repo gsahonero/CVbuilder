@@ -5,11 +5,6 @@
 
 var CvIntegrityChecker = (function() {
 
-  // Helper to check if a value is a plain object
-  function isObj(val) {
-    return val !== null && typeof val === 'object' && !Array.isArray(val);
-  }
-
   // Helper to get a value by path (supports both indices "education.0.degree" and entity IDs "education.edu_123.degree")
   function getValueByPath(obj, path) {
     if (!obj || !path) return undefined;

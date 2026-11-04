@@ -141,23 +141,8 @@ window.addEventListener('keydown', function(e) {
   }
 });
 
-function esc(s) {
-  if (s == null) return '';
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-function human(s) {
-  if (!s) return '';
-  var clean = s.replace(/_/g, ' ');
-  return clean.charAt(0).toUpperCase() + clean.slice(1);
-}
+// Note: esc, human, isObj, clone are provided globally by constants.js
 function slugId(section, idx) { return 'entry-' + section + '-' + idx; }
-function isObj(x) { return x && typeof x === 'object' && !Array.isArray(x); }
-function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function cleanHtmlFromDatabase(obj) {
   if (!obj) return obj;
   if (typeof obj === 'string') {
@@ -218,22 +203,7 @@ function closeAllDropdowns() {
   });
 }
 
-function base64ToBlob(base64, contentType) {
-  contentType = contentType || '';
-  var sliceSize = 1024;
-  var byteCharacters = atob(base64.split(',')[1]);
-  var byteArrays = [];
-  for (var offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-    var slice = byteCharacters.slice(offset, offset + sliceSize);
-    var byteNumbers = new Array(slice.length);
-    for (var i = 0; i < slice.length; i++) {
-      byteNumbers[i] = slice.charCodeAt(i);
-    }
-    var byteArray = new Uint8Array(byteNumbers);
-    byteArrays.push(byteArray);
-  }
-  return new Blob(byteArrays, {type: contentType});
-}
+// Note: legacy base64ToBlob removed
 
 // ── RENDER ROOT CONTROL ──
 function renderAll() {
@@ -2911,9 +2881,7 @@ function showAiHubModal() {
   showAiProviderConfigModal();
 }
 
-function showAiSettingsModal() {
-  showAiProviderConfigModal();
-}
+
 
 function showAskImproveModal() {
   var isEs = state.langFilter === 'es';

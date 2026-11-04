@@ -1,8 +1,8 @@
 {
   "protocolName": "CVbuilder Extensive Functionality Test Suite",
-  "timestamp": "2026-11-03T19:50:12.790Z",
+  "timestamp": "2026-11-03T22:25:42.627Z",
   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0",
-  "durationMs": 1850,
+  "durationMs": 2051,
   "statistics": {
     "totalTests": 36,
     "passed": 36,
@@ -147,7 +147,7 @@
       "expected": true,
       "actual": true,
       "passed": true,
-      "latency": 2
+      "latency": 1
     },
     {
       "id": "3.2",
@@ -156,7 +156,7 @@
       "expected": "UnitTester",
       "actual": "UnitTester",
       "passed": true,
-      "latency": 14
+      "latency": 17
     },
     {
       "id": "3.3",
@@ -165,7 +165,7 @@
       "expected": false,
       "actual": false,
       "passed": true,
-      "latency": 24
+      "latency": 28
     },
     {
       "id": "4.1",
@@ -174,7 +174,7 @@
       "expected": "Contains 'DynamicIntegrationTest'",
       "actual": "Passed",
       "passed": true,
-      "latency": 12
+      "latency": 14
     },
     {
       "id": "4.2",
@@ -183,7 +183,7 @@
       "expected": "Exportar PDF",
       "actual": "Exportar PDF",
       "passed": true,
-      "latency": 5
+      "latency": 79
     },
     {
       "id": "4.3",
@@ -192,7 +192,7 @@
       "expected": "Contains 'Architect Override'",
       "actual": "Passed",
       "passed": true,
-      "latency": 11
+      "latency": 13
     },
     {
       "id": "5.1",
@@ -246,7 +246,7 @@
       "expected": "Contains 'Ph.D. Quantum Computing'",
       "actual": "Passed",
       "passed": true,
-      "latency": 10
+      "latency": 8
     },
     {
       "id": "5.7",
@@ -291,7 +291,7 @@
       "expected": "100% ATS score & keyword match",
       "actual": "Passed",
       "passed": true,
-      "latency": 1
+      "latency": 0
     },
     {
       "id": "5.12",
@@ -309,7 +309,7 @@
       "expected": "unconfigured prompt -> active chat",
       "actual": "Passed",
       "passed": true,
-      "latency": 2
+      "latency": 1
     },
     {
       "id": "5.14",
@@ -318,7 +318,7 @@
       "expected": "All tools executed successfully",
       "actual": "Passed",
       "passed": true,
-      "latency": 173
+      "latency": 299
     },
     {
       "id": "5.15",

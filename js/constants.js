@@ -1,3 +1,20 @@
+// ── CORE FOUNDATION UTILITY FUNCTIONS ──
+function isObj(x) { return Boolean(x && typeof x === 'object' && !Array.isArray(x)); }
+function clone(x) { return JSON.parse(JSON.stringify(x)); }
+function human(s) {
+  if (!s) return '';
+  var clean = String(s).replace(/_/g, ' ');
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 var APP_VERSION = '0.9.0';
 var CHANGELOG = [
   {version:'0.9.0', changes:[
@@ -291,27 +308,6 @@ var DEFAULT_HTML_TEMPLATE = `<!DOCTYPE html>
   }
 </style>
 <script>
-function getElementPath(el) {
-  if (!el) return 'basics';
-  
-  var itemEl = el.closest('[id^="item-"]');
-  if (itemEl && itemEl.id) {
-    return itemEl.id.replace(/^item-/, '').replace(/-/g, '.');
-  }
-
-  var secEl = el.closest('[id^="section-"]');
-  if (secEl && secEl.id) {
-    return secEl.id.replace(/^section-/, '');
-  }
-
-  var anySec = el.closest('section, header, .entry, .contact-info, body');
-  if (anySec && anySec.id) {
-    return anySec.id.replace(/^(item|section)-/, '').replace(/-/g, '.');
-  }
-
-  return 'basics';
-}
-
 window.addEventListener('message', function(e) {
   if (!e.data) return;
   var action = e.data.action;

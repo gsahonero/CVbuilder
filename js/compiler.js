@@ -1365,7 +1365,7 @@ function renderHtmlPreview(targetSectionId) {
 }
 
 function latexText(x){ return texEscape(String(x==null?'':x)); }
-function latexRaw(x){ return String(x==null?'':x); }
+
 function joinDate(start,end,mode){
   mode=mode||'dash'; start=String(start||'').trim(); end=String(end||'').trim();
   if(start&&end) {
@@ -1374,51 +1374,6 @@ function joinDate(start,end,mode){
     return start + '--' + end;
   }
   return start||end||'';
-}
-function cvitem(label,content){ return '\\cvitem{'+label+'}{'+content+'}'; }
-function cventry(a,b,c,d,e,f){ return '\\cventry{'+a+'}{'+b+'}{'+c+'}{'+d+'}{'+e+'}{'+f+'}'; }
-function commaList(arr){ return (arr||[]).filter(Boolean).map(function(x){ return typeof x==='string'?x:(x.name||''); }).filter(Boolean).join(', '); }
-
-function buildFullWidthEntries(items,withType){
-  var lines=[]; var macro=withType?'\\compiledAbstracts':'\\compiledPublications';
-  lines.push('\\makeatletter'); lines.push('\\def'+macro+'{}');
-  items.filter(function(x){ return !isObj(x)||x.selected!==false; }).forEach(function(p){
-    var authors=latexRaw(p.authors),title=latexRaw(p.title),venue=latexRaw(p.venue),year=latexRaw(p.year);
-    var typ=withType?latexRaw(p.type):'';
-    var tail=withType?'\\ '+year+'~('+typ+').\\par\\smallskip':'\\ '+year+'.\\par\\smallskip';
-    lines.push('\\g@addto@macro'+macro+'{%');
-    lines.push('\\noindent\\hangindent=1.5em\\hangafter=1%');
-    lines.push('\\hbox to 1.5em{-\\hss}%');
-    lines.push(authors+'.%');
-    lines.push('\\ \\textquotedblleft '+title+'.\\textquotedblright%');
-    lines.push('\\ \\textit{'+venue+'}.%');
-    lines.push(tail); lines.push('}');
-  });
-  lines.push('\\makeatother'); lines.push(macro);
-  return lines;
-}
-
-function renderAwards(items){
-  return items.filter(function(x){ return !isObj(x)||x.selected!==false; }).map(function(a){
-    return '\\cvitemwithcomment{'+latexText(a.category||'')+'}{\\parbox[t]{0.87\\textwidth}{'+latexText(a.description||'')+(a.year?' ~ ('+latexText(a.year)+')':'')+'}}{}'; });
-}
-function renderSkillsLatex(obj){
-  var lines=[];
-  Object.keys(obj).forEach(function(group){
-    var arr=obj[group]; if(!Array.isArray(arr)) return;
-    var selected=arr.filter(function(x){ return x.selected!==false; });
-    if(!selected.length) return;
-    var label=latexText(state.propertyNames['skills.'+group]||human(group));
-    lines.push('\\cvitemwithcomment{'+label+'}{\\parbox[t]{0.85\\textwidth}{'+latexText(commaList(selected))+'}}{}');
-  });
-  return lines;
-}
-function renderLanguages(items){
-  return items.filter(function(x){ return !isObj(x)||x.selected!==false; }).map(function(l){
-    var prof='';
-    if(isObj(l.proficiency)) prof='writes '+(l.proficiency.writes||'')+', reads '+(l.proficiency.reads||'')+', speaks '+(l.proficiency.speaks||'')+', listens '+(l.proficiency.listens||'');
-    else prof=String(l.proficiency||'');
-    return '\\cvitemwithcomment{'+latexText(l.language||'')+'}{'+latexText(prof)+'}{}'; });
 }
 
 function renderLatexCode() {

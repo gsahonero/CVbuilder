@@ -139,20 +139,6 @@ var AITools = (function() {
     return { error: "setPath function not available." };
   }
 
-  // Helper function to safely set deep nested objects
-  function setDeepValue(obj, path, val) {
-    var parts = path.split('.');
-    var current = obj;
-    for (var i = 0; i < parts.length - 1; i++) {
-      var part = parts[i];
-      if (current[part] === undefined) {
-        current[part] = {};
-      }
-      current = current[part];
-    }
-    current[parts[parts.length - 1]] = val;
-  }
-
   function updateInstanceOverwrite(instanceName, pathStr, value) {
     if (typeof data === 'undefined' || !data.instances) return { error: "No instances exist." };
     var inst = data.instances[instanceName];
