@@ -318,16 +318,15 @@ var FreeTranslator = (function() {
       var trimmed = v.trim();
       if (!trimmed) continue;
       if (/^https?:\/\//i.test(trimmed) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) continue;
-      // Skip very long paragraphs as secondary labels if we already have a primary label
-      if (parts.length > 0 && trimmed.length > 70) continue;
-      var firstLine = trimmed.split(/\r?\n/)[0].trim();
+      var firstLine = trimmed.split(/\r?\n/)[0].replace(/^\s*[-*•]\s+/, '').trim();
+      if (!firstLine) continue;
       parts.push(firstLine);
       if (parts.length >= 2) break;
     }
 
     if (!parts.length) return '#' + (index + 1);
     var combined = parts.join(' — ');
-    return combined.length > 72 ? (combined.slice(0, 69) + '...') : combined;
+    return combined.length > 82 ? (combined.slice(0, 79) + '...') : combined;
   }
 
   /**
