@@ -865,7 +865,7 @@ function renderEditor(){
     +'<div class="split" style="align-items:center">'
     +'<div><strong>'+esc(title)+'</strong><div class="tiny">' + (isEs ? 'Edita campos, selecciona entradas, reordena secciones.' : 'Edit fields, select entries, reorder sections.') + '</div></div>'
     +'<div style="display:flex; align-items:center; gap:var(--space-2)">'
-    +'<label class="pill"><input type="checkbox" '+(state.sections[k].include?'checked':'')+' id="includeSectionBox"> ' + (isEs ? 'Incluir' : 'Include') + '</label>'
+    +'<label class="pill"><input type="checkbox" '+(state.sections[k].include !== false ? 'checked' : '')+' id="includeSectionBox"> ' + (isEs ? 'Incluir' : 'Include') + '</label>'
     +moveBtnsHtml
     +'</div></div>'
     +'<div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid oklch(from var(--color-text) l c h / .08); padding-top:var(--space-2); margin-top:var(--space-1)">'

@@ -184,12 +184,25 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--color-primary);o
   .topbar-left {
     flex-grow: 1;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
     width: 100%;
   }
   .topbar-right {
     width: 100%;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: var(--space-2);
+  }
+  .statusbar {
+    height: auto !important;
+    min-height: 32px;
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3) !important;
+    gap: var(--space-2);
+  }
+  .modal {
+    max-width: calc(100vw - 24px);
   }
   .app{
     grid-template-columns:1fr;
@@ -1131,10 +1144,10 @@ kbd.key-hint {
 /* ── Unified Glass Tabs for Modals ── */
 .modal-nav-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   border-bottom: 1px solid oklch(from var(--color-text) l c h / 0.1);
   margin-bottom: var(--space-4);
-  overflow-x: auto;
 }
 .modal-nav-tab {
   padding: 8px 14px;

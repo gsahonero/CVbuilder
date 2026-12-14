@@ -183,10 +183,10 @@ function prepareContext(item, parentData, format) {
   var end = String(item.end || '').trim();
   if (start && end) {
     ctx.date_paren = start + ' (' + end + ')';
-    ctx.date_dash = isLatex ? (start + '--' + end) : (start + '&mdash;' + end);
+    ctx.date_dash = isLatex ? (start + '--' + end) : (start + '\u2014' + end);
   } else {
     ctx.date_paren = start || end || '';
-    ctx.date_dash = isLatex ? (start || end || '') : String(start || end || '').replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
+    ctx.date_dash = isLatex ? (start || end || '') : String(start || end || '').replace(/---/g, '\u2014').replace(/--/g, '\u2014');
   }
   
   if (Array.isArray(item.courses)) {
@@ -777,7 +777,7 @@ function renderAutoSectionHtml(key, val) {
 
         var headerLeft = it.role || it.position || it.degree || it.title || it.language || it.name || it.label || it.category || it.course_area || it.project || '';
         var headerRight = joinDate(it.start, it.end, 'html') || it.year || it.date || '';
-        if (headerRight) headerRight = headerRight.replace(/---/g, '&mdash;').replace(/--/g, '&mdash;');
+        if (headerRight) headerRight = headerRight.replace(/---/g, '\u2014').replace(/--/g, '\u2014');
         
         var orgInstDept = '';
         var orgParts = [it.organization || it.institution, it.department, it.location].filter(Boolean);
@@ -1277,14 +1277,45 @@ function updateHtmlPreviewContent() {
       var parser = new DOMParser();
       var parsedDoc = parser.parseFromString(newHtml, 'text/html');
       if (parsedDoc && parsedDoc.body) {
-        // Sync page size style tag if present
-        var existingPageStyle = doc.getElementById('cv-pagesize-style');
-        var newPageStyle = parsedDoc.getElementById('cv-pagesize-style');
-        if (newPageStyle) {
-          if (existingPageStyle) {
-            existingPageStyle.innerHTML = newPageStyle.innerHTML;
-          } else if (doc.head) {
-            doc.head.appendChild(doc.importNode(newPageStyle, true));
+        // Sync all <style> tags in <head> (accent colors, fonts, text alignment, header spacer, page size, custom CSS)
+        if (doc.head && parsedDoc.head) {
+          var existingStyles = Array.prototype.slice.call(doc.head.querySelectorAll('style')).filter(function(s) {
+            return s.id !== 'pointerCursorStyle';
+          });
+          var newStyles = Array.prototype.slice.call(parsedDoc.head.querySelectorAll('style'));
+
+          var stylesChanged = existingStyles.length !== newStyles.length;
+          if (!stylesChanged) {
+            for (var si = 0; si < newStyles.length; si++) {
+              if (existingStyles[si].id !== newStyles[si].id || existingStyles[si].textContent !== newStyles[si].textContent) {
+                stylesChanged = true;
+                break;
+              }
+            }
+          }
+
+          if (stylesChanged) {
+            if (existingStyles.length === newStyles.length) {
+              for (var sj = 0; sj < newStyles.length; sj++) {
+                if (existingStyles[sj].id !== newStyles[sj].id) {
+                  existingStyles[sj].id = newStyles[sj].id;
+                }
+                if (existingStyles[sj].textContent !== newStyles[sj].textContent) {
+                  existingStyles[sj].textContent = newStyles[sj].textContent;
+                }
+              }
+            } else {
+              existingStyles.forEach(function(s) { s.remove(); });
+              var pointerStyle = doc.getElementById('pointerCursorStyle');
+              newStyles.forEach(function(s) {
+                var imported = doc.importNode(s, true);
+                if (pointerStyle && pointerStyle.parentNode === doc.head) {
+                  doc.head.insertBefore(imported, pointerStyle);
+                } else {
+                  doc.head.appendChild(imported);
+                }
+              });
+            }
           }
         }
 
@@ -1383,7 +1414,7 @@ function joinDate(start,end,mode){
   mode=mode||'dash'; start=String(start||'').trim(); end=String(end||'').trim();
   if(start&&end) {
     if (mode === 'paren') return start + ' (' + end + ')';
-    if (mode === 'html' || mode === 'emdash') return start + '&mdash;' + end;
+    if (mode === 'html' || mode === 'emdash') return start + '\u2014' + end;
     return start + '--' + end;
   }
   return start||end||'';

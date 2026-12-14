@@ -220,11 +220,17 @@ function renderAll() {
 // ── DIALOG MODALS ──
 function openModal(id) {
   var m = el(id);
-  if (m) m.classList.add('open');
+  if (m) {
+    m.classList.add('open');
+    m.setAttribute('aria-hidden', 'false');
+  }
 }
 function closeModal(id) {
   var m = el(id);
-  if (m) m.classList.remove('open');
+  if (m) {
+    m.classList.remove('open');
+    m.setAttribute('aria-hidden', 'true');
+  }
 }
 
 // ── ACTIONS ──
@@ -1044,11 +1050,24 @@ function openHtmlWindow(triggerPrint) {
     }
   }
 
-  var w = window.open();
-  if (w) {
-    w.document.open();
-    w.document.write(htmlContent);
-    w.document.close();
+  try {
+    var blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    var blobUrl = URL.createObjectURL(blob);
+    var w = window.open(blobUrl, '_blank');
+    if (w) {
+      setTimeout(function() { URL.revokeObjectURL(blobUrl); }, 60000);
+      return;
+    }
+    URL.revokeObjectURL(blobUrl);
+  } catch (e) {}
+
+  var fallbackWin = window.open('', '_blank');
+  if (fallbackWin) {
+    fallbackWin.document.open();
+    fallbackWin.document.write(htmlContent);
+    fallbackWin.document.close();
+  } else if (typeof showToast === 'function') {
+    showToast(state.langFilter === 'es' ? 'Ventana emergente bloqueada por el navegador. Permite popups para abrir la vista previa.' : 'Popup blocked by browser. Please allow popups to open the preview in a new window.', 'warning', 4500);
   }
 }
 
@@ -1576,7 +1595,7 @@ function renderInteractiveScratchGuide(stepIdx) {
   html += '  </div>';
 
   // 2. Step Tabs
-  html += '  <div style="display:flex; gap:var(--space-2); margin-top:var(--space-3); overflow-x:auto; padding-bottom:4px">';
+  html += '  <div style="display:flex; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-3); padding-bottom:4px">';
   for (var i = 1; i <= totalSteps; i++) {
     var active = i === currentScratchStep;
     var sMeta = (steps[i - 1] && steps[i - 1].meta && steps[i - 1].meta[langKey]) || { title: 'Step ' + i, icon: '📍' };
@@ -1704,7 +1723,7 @@ function renderInteractiveUsageGuide(tabIdx) {
   // 1. Component Selector Tab Bar
   html += '<div style="margin-bottom:var(--space-4); background:var(--color-surface); padding:var(--space-3); border-radius:var(--radius-lg); border:1px solid var(--color-divider)">';
   html += '  <div style="font-size:var(--text-xs); font-weight:700; color:var(--color-text-muted); margin-bottom:var(--space-2)">' + (isEs ? 'EXPLORADOR DE COMPONENTES DE CVBUILDER:' : 'CVBUILDER COMPONENT ARCHITECTURE EXPLORER:') + '</div>';
-  html += '  <div style="display:flex; gap:var(--space-2); overflow-x:auto; padding-bottom:4px">';
+  html += '  <div style="display:flex; flex-wrap:wrap; gap:var(--space-2); padding-bottom:4px">';
   for (var i = 1; i <= totalTabs; i++) {
     var active = i === currentUsageTab;
     var cMeta = (components[i - 1] && components[i - 1].meta && components[i - 1].meta[langKey]) || { title: 'Component ' + i, icon: '⚙️' };
@@ -1832,7 +1851,7 @@ function renderInteractiveTemplatesGuide(tabIdx) {
   // 1. Component Selector Tab Bar
   html += '<div style="margin-bottom:var(--space-4); background:var(--color-surface); padding:var(--space-3); border-radius:var(--radius-lg); border:1px solid var(--color-divider)">';
   html += '  <div style="font-size:var(--text-xs); font-weight:700; color:var(--color-text-muted); margin-bottom:var(--space-2)">' + (isEs ? 'EXPLORADOR DE PLANTILLAS Y ESTILOS:' : 'CVBUILDER STYLE & TEMPLATE ARCHITECTURE:') + '</div>';
-  html += '  <div style="display:flex; gap:var(--space-2); overflow-x:auto; padding-bottom:4px">';
+  html += '  <div style="display:flex; flex-wrap:wrap; gap:var(--space-2); padding-bottom:4px">';
   for (var i = 1; i <= totalTabs; i++) {
     var active = i === currentTemplatesTab;
     var cMeta = (components[i - 1] && components[i - 1].meta && components[i - 1].meta[langKey]) || { title: 'Component ' + i, icon: '🎨' };
@@ -2188,9 +2207,11 @@ if (el('themePageSizeSelect')) {
   };
 }
 
-// Template editor auto-save (debounced 800ms)
+// Template editor auto-save (debounced 800ms) + live preview update
 var tplSaveTimer = null;
 function scheduleTplSave() {
+  markDirty();
+  renderLatex();
   clearTimeout(tplSaveTimer);
   tplSaveTimer = setTimeout(function() {
     saveActiveStyle();
@@ -2373,6 +2394,7 @@ document.querySelectorAll('.menubtn').forEach(function(btn) {
     var dropdown = btn.nextElementSibling;
     var isOpen = dropdown && dropdown.classList.contains('open');
     closeAllDropdowns();
+    document.querySelectorAll('.info-tooltip-wrapper').forEach(function(w) { w.classList.remove('open'); });
     if (!isOpen && dropdown) {
       dropdown.classList.add('open');
       btn.classList.add('open');
@@ -2386,6 +2408,7 @@ document.querySelectorAll('.menubtn').forEach(function(btn) {
 document.querySelectorAll('.info-tooltip-wrapper').forEach(function(wrap) {
   wrap.onclick = function(e) {
     var wasOpen = wrap.classList.contains('open');
+    closeAllDropdowns();
     document.querySelectorAll('.info-tooltip-wrapper').forEach(function(w) { w.classList.remove('open'); });
     if (!wasOpen) wrap.classList.add('open');
     e.stopPropagation();
@@ -2435,6 +2458,7 @@ if (userLang.indexOf('es') === 0) {
   state.langFilter = 'en';
   el('langFilterSelect').value = 'en';
 }
+updateUITranslations();
 
 // ── INITIAL BOOTSTRAP ──
 updateInstanceSelector();
@@ -3633,6 +3657,56 @@ function toggleAiChatWidget(show) {
   }
 }
 
+function updateAiChatWidgetLanguage() {
+  var widget = document.getElementById('aiChatWidget');
+  if (!widget) return;
+  var isEs = (typeof state === 'object' && state && state.langFilter === 'es');
+
+  var titleSpan = widget.querySelector('#aiChatTitleText');
+  if (titleSpan) titleSpan.textContent = isEs ? 'Copiloto de CV IA' : 'AI CV Copilot';
+
+  var expandBtn = widget.querySelector('#expandChatBtn');
+  if (expandBtn) expandBtn.title = isEs ? 'Expandir / Reducir panel' : 'Expand / Collapse panel';
+
+  var clearBtn = widget.querySelector('#clearChatBtn');
+  if (clearBtn) clearBtn.title = isEs ? 'Limpiar conversación' : 'Clear Chat';
+
+  var closeBtn = widget.querySelector('#closeChatBtn');
+  if (closeBtn) closeBtn.title = isEs ? 'Cerrar chat' : 'Close Chat';
+
+  var inputEl = widget.querySelector('#aiChatInput');
+  if (inputEl) inputEl.placeholder = isEs ? 'Escribe a Copiloto (Shift+Enter para nueva línea)...' : 'Ask Copilot anything (Shift+Enter for new line)...';
+
+  var sendBtn = widget.querySelector('#aiChatSendBtn');
+  if (sendBtn && !sendBtn.disabled) sendBtn.textContent = isEs ? 'Enviar' : 'Send';
+
+  var chips = widget.querySelectorAll('.chat-chip');
+  var chipConfigs = [
+    {
+      label: '🎯 ' + (isEs ? 'Adaptar para Puesto' : 'Tailor for Job'),
+      prompt: isEs ? 'Por favor adapta las viñetas y habilidades de mi CV para esta oferta de trabajo:\n\n[Pega la descripción de la vacante aquí]' : 'Please tailor my CV experience bullet points and skills for this job description:\n\n[Paste job description here]'
+    },
+    {
+      label: '✨ ' + (isEs ? 'Pulir Viñetas' : 'Polish Bullets'),
+      prompt: isEs ? 'Pule los logros y viñetas de mi experiencia laboral usando verbos de acción fuertes y resultados cuantificables.' : 'Polish my work experience bullet points using strong action verbs and quantifiable results.'
+    },
+    {
+      label: '⚡ ' + (isEs ? 'Pulir Resumen' : 'Enhance Summary'),
+      prompt: isEs ? 'Mejora mi resumen ejecutivo para que sea impactante y conciso a nivel senior.' : 'Enhance my executive summary to be compelling, concise, and senior-level.'
+    },
+    {
+      label: '🔍 ' + (isEs ? 'Auditar ATS' : 'Audit ATS'),
+      prompt: isEs ? 'Realiza una auditoría ATS completa de mi CV e identifica palabras clave ausentes o mejoras de impacto.' : 'Perform a comprehensive ATS audit of my CV and identify missing industry keywords or formatting improvements.'
+    }
+  ];
+  chips.forEach(function(chip, idx) {
+    if (chipConfigs[idx]) {
+      chip.textContent = chipConfigs[idx].label;
+      chip.dataset.chip = chipConfigs[idx].prompt;
+    }
+  });
+}
+
 function createAiChatWidget() {
   if (document.getElementById('aiChatWidget')) return;
   var isEs = (typeof state === 'object' && state && state.langFilter === 'es');
@@ -3645,7 +3719,7 @@ function createAiChatWidget() {
   widget.innerHTML = 
     '<div class="copilot-header">'
     + '  <div class="copilot-title">'
-    + '    <span>🤖</span> <span>' + (isEs ? 'Copiloto de CV IA' : 'AI CV Copilot') + '</span>'
+    + '    <span>🤖</span> <span id="aiChatTitleText">' + (isEs ? 'Copiloto de CV IA' : 'AI CV Copilot') + '</span>'
     + '    <span id="copilotProviderBadge" class="copilot-provider-badge" style="cursor:pointer" title="AI Provider Status">Connecting...</span>'
     + '  </div>'
     + '  <div style="display:flex; align-items:center; gap:8px">'

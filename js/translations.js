@@ -174,8 +174,24 @@ function updateUITranslations() {
     instDesc.textContent = isEs ? 'Una versión personalizada para un empleo específico sin alterar tus datos principales.' : 'A customized version created for a specific job application without changing your master CV data.';
   }
 
-  var langLbl = document.querySelector('.topbar-right span');
+  var langLbl = el('langFilterLbl');
   if (langLbl) langLbl.textContent = isEs ? 'Idioma:' : 'Lang:';
+
+  var openHtmlBtn = el('openHtmlWindowBtn');
+  if (openHtmlBtn) openHtmlBtn.textContent = isEs ? 'Abrir en Nueva Ventana' : 'Open in New Window';
+
+  var manageInstBtn = el('manageInstancesBtn');
+  if (manageInstBtn) {
+    var manageInstLabel = isEs ? 'Administrar Instancias de CV' : 'Manage CV Instances';
+    manageInstBtn.title = manageInstLabel;
+    manageInstBtn.setAttribute('aria-label', manageInstLabel);
+  }
+
+  if (typeof updateAiChatWidgetLanguage === 'function') {
+    updateAiChatWidgetLanguage();
+  }
+  if (typeof updateDbSelector === 'function') updateDbSelector();
+  if (typeof updateInstanceSelector === 'function') updateInstanceSelector();
 
   var topbarPdfText = el('topbarPdfBtnText');
   if (topbarPdfText) topbarPdfText.textContent = isEs ? 'Exportar PDF' : 'Export PDF';

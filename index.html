@@ -150,7 +150,7 @@
     </button>
     <!-- Language Selector -->
     <div style="display:flex; align-items:center; gap:var(--space-1); margin-right:var(--space-2)">
-      <span class="tiny muted" style="font-weight:600">Lang:</span>
+      <span id="langFilterLbl" class="tiny muted" style="font-weight:600">Lang:</span>
       <select id="langFilterSelect" style="height:28px; padding:0 6px; border-radius:var(--radius-md); border:1px solid oklch(from var(--color-text) l c h / .14); background:var(--color-surface-offset); font-size:var(--text-xs); font-weight:600; cursor:pointer; color:var(--color-text)">
         <option value="en">English</option>
         <option value="es">Español</option>
@@ -920,14 +920,14 @@ el('tplFileInput').onchange = function(e) {
 el('resetLatexTplBtn').onclick = function() {
   if (confirm(state.langFilter === 'es' ? '¿Restablecer la plantilla LaTeX predeterminada?' : 'Reset default LaTeX template?')) {
     el('latexTplEditor').value = DEFAULT_LATEX_TEMPLATE;
-    saveCurrentStyle();
+    saveActiveStyle();
     renderLatex();
   }
 };
 el('resetHtmlTplBtn').onclick = function() {
   if (confirm(state.langFilter === 'es' ? '¿Restablecer la plantilla HTML predeterminada?' : 'Reset default HTML template?')) {
     el('htmlTplEditor').value = DEFAULT_HTML_TEMPLATE;
-    saveCurrentStyle();
+    saveActiveStyle();
     renderLatex();
   }
 };

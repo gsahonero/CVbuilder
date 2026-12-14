@@ -625,7 +625,7 @@ var STYLE_PRESETS = {
 <title>{{basics.firstname}} {{basics.lastname}} - Resume</title>
 <style>
   body {
-    font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+    {{&theme.fontCss}}
     color: #1e293b;
     background: #f8fafc;
     margin: 0;
@@ -633,34 +633,36 @@ var STYLE_PRESETS = {
     line-height: 1.5;
   }
   .header-banner {
-    background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
-    color: white;
+    background: linear-gradient(135deg, #{{{theme.accentColor}}} 0%, #0f172a 100%);
+    color: #ffffff;
     padding: 40px 20px;
-    text-align: center;
-    border-bottom: 5px solid #3b82f6;
+    {{&theme.textAlignCss}}
+    border-bottom: 5px solid #{{{theme.accentColor}}};
   }
   .header-banner h1 {
     font-size: 2.8em;
     margin: 0 0 10px;
     font-weight: 700;
     letter-spacing: -0.02em;
+    color: #ffffff;
   }
   .header-banner .subtitle {
     font-size: 1.3em;
-    color: #93c5fd;
+    color: rgba(255, 255, 255, 0.88);
     font-weight: 500;
   }
   .contact-info {
     display: flex;
-    justify-content: center;
+    {{&theme.textAlignFlexCss}}
     gap: 20px;
     flex-wrap: wrap;
     margin-top: 20px;
     font-size: 0.9em;
   }
   .contact-info a {
-    color: #60a5fa;
-    text-decoration: none;
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .container {
     max-width: 850px;
@@ -677,10 +679,10 @@ var STYLE_PRESETS = {
   }
   h2 {
     font-size: 1.4em;
-    color: #0f172a;
+    color: #{{{theme.accentColor}}};
     margin-top: 0;
     margin-bottom: 20px;
-    border-bottom: 2px solid #f1f5f9;
+    border-bottom: 2px solid #{{{theme.accentColor}}};
     padding-bottom: 8px;
     display: flex;
     align-items: center;
@@ -688,7 +690,7 @@ var STYLE_PRESETS = {
   }
   .entry {
     margin-bottom: 20px;
-    border-left: 3px solid #3b82f6;
+    border-left: 3px solid #{{{theme.accentColor}}};
     padding-left: 15px;
   }
   .entry:last-child {
@@ -722,7 +724,7 @@ var STYLE_PRESETS = {
     border: 1px solid #e2e8f0;
   }
   .skills-card strong {
-    color: #1e3a8a;
+    color: #{{{theme.accentColor}}};
   }
 </style>
 </head>
@@ -835,7 +837,7 @@ var STYLE_PRESETS = {
 <title>{{basics.firstname}} {{basics.lastname}} - Portfolio</title>
 <style>
   body {
-    font-family: 'Fira Code', 'Courier New', monospace;
+    {{&theme.fontCss}}
     background: #0f172a;
     color: #e2e8f0;
     max-width: 800px;
@@ -849,7 +851,7 @@ var STYLE_PRESETS = {
     margin-bottom: 30px;
   }
   h1 {
-    color: #10b981;
+    color: #{{{theme.accentColor}}};
     font-size: 2em;
     margin: 0;
   }
@@ -866,10 +868,10 @@ var STYLE_PRESETS = {
     color: #94a3b8;
   }
   .contact a {
-    color: #34d399;
+    color: #{{{theme.accentColor}}};
   }
   h2 {
-    color: #10b981;
+    color: #{{{theme.accentColor}}};
     font-size: 1.3em;
     border-bottom: 1px solid #1e293b;
     padding-bottom: 5px;
@@ -890,7 +892,7 @@ var STYLE_PRESETS = {
   }
   .tag {
     background: #064e3b;
-    color: #34d399;
+    color: #{{{theme.accentColor}}};
     padding: 2px 8px;
     border-radius: 4px;
     font-size: 0.85em;

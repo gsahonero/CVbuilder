@@ -165,6 +165,11 @@ function createPresetDatabase(name, preset) {
     data._style.mappers = JSON.parse(JSON.stringify(DEFAULT_MAPPERS));
   }
   currentDbName = name;
+  state.sections = {};
+  state.propertyNames = {};
+  state.activeSection = Object.keys(data).filter(function(k) {
+    return k !== '_templates' && k !== 'templates' && k !== 'instances' && k !== '_style' && k !== '_sections' && k !== '_propertyNames' && k !== '_sectionOrder';
+  })[0] || '';
   saveCurrentDatabase();
   applyStyleToUI(data._style);
   renderAll();
