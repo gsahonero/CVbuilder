@@ -438,20 +438,43 @@
   </div>
 </div>
 
-<!-- Free Online CV Translation Privacy & Options Modal -->
+<!-- Free Online CV Translation / Create Translated Instance Modal -->
 <div id="freeTranslateModal" class="modal-backdrop" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="freeTranslateTitleLbl" style="max-width:580px">
     <header>
-      <strong id="freeTranslateTitleLbl">Free Online CV Translation</strong>
+      <strong id="freeTranslateTitleLbl">Create Translated CV Instance (Free)</strong>
       <button class="btn btn-ghost" id="closeFreeTranslateModalBtn" aria-label="Close modal" style="min-height:auto; padding:4px 8px">&times;</button>
     </header>
     <div class="body stack" style="gap:var(--space-3)">
       <div style="display:flex; gap:var(--space-3); align-items:flex-start; background:var(--color-surface-offset); padding:var(--space-3); border-radius:var(--radius-md); border:1px solid oklch(from var(--color-text) l c h / .1)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" style="width:28px; height:28px; flex-shrink:0; margin-top:2px"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        <div id="freeTranslateNoticeBody" style="font-size:var(--text-sm); line-height:1.5">
-          You switched the language to <strong id="freeTranslateTargetLangText">Spanish</strong>. Would you like to automatically translate your CV content for free?
-          <br><br>
-          Your CV text fields will be transmitted over HTTPS to a free remote translation service (<strong id="selectedTranslateServerText">api.mymemory.translated.net</strong>) without requiring an API key.
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" style="width:26px; height:26px; flex-shrink:0; margin-top:2px"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <div id="freeTranslateNoticeBody" style="font-size:var(--text-sm); line-height:1.45">
+          Only currently <strong>visible</strong> CV text fields will be transmitted over HTTPS to a free remote translation service (<strong id="selectedTranslateServerText">api.mymemory.translated.net</strong>) without requiring an API key.
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2)">
+        <div>
+          <label for="freeTranslateSourceLangSelect" id="freeTranslateSourceLangLbl" class="tiny" style="font-weight:700; display:block; margin-bottom:4px">Source Language</label>
+          <select id="freeTranslateSourceLangSelect" class="db-select" style="width:100%; height:32px; padding:0 8px; font-weight:600">
+            <option value="en">English</option>
+            <option value="es">Español (Spanish)</option>
+            <option value="fr">Français (French)</option>
+            <option value="de">Deutsch (German)</option>
+            <option value="pt">Português (Portuguese)</option>
+            <option value="it">Italiano (Italian)</option>
+          </select>
+        </div>
+        <div>
+          <label for="freeTranslateTargetLangSelect" id="freeTranslateTargetLangLbl" class="tiny" style="font-weight:700; display:block; margin-bottom:4px">Target Language</label>
+          <select id="freeTranslateTargetLangSelect" class="db-select" style="width:100%; height:32px; padding:0 8px; font-weight:600">
+            <option value="es">Español (Spanish)</option>
+            <option value="en">English</option>
+            <option value="fr">Français (French)</option>
+            <option value="de">Deutsch (German)</option>
+            <option value="pt">Português (Portuguese)</option>
+            <option value="it">Italiano (Italian)</option>
+          </select>
         </div>
       </div>
 
@@ -470,6 +493,11 @@
             <option value="inplace">Update Active CV In-Place</option>
           </select>
         </div>
+      </div>
+
+      <div id="freeTranslateInstanceNameRow">
+        <label for="freeTranslateInstanceNameInput" id="freeTranslateInstanceNameLbl" class="tiny" style="font-weight:700; display:block; margin-bottom:4px">New Instance Name</label>
+        <input id="freeTranslateInstanceNameInput" type="text" placeholder="e.g. Translated (Español)" style="width:100%; height:32px; padding:0 10px; font-size:var(--text-sm)">
       </div>
 
       <!-- Dynamic Sections & Elements Selector -->
@@ -838,6 +866,7 @@
         <div class="split">
           <div class="tiny">Tailored instances are saved strictly inside the active .cv file with specific bullet and styling overrides.</div>
           <div style="display:flex; gap:var(--space-2)">
+            <button class="btn" id="createTranslatedInstanceBtn">🌐 Create Translated Instance</button>
             <button class="btn btn-primary" id="createInstanceBtn">+ Create New Instance</button>
           </div>
         </div>

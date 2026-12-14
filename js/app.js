@@ -1184,6 +1184,8 @@ if (latexCompilerSelect) {
 var dontAskFreeTranslateSession = false;
 var freeTranslateAbortController = null;
 var freeTranslatePendingPair = { source: 'en', target: 'es' };
+var freeTranslateTriggerSource = 'dedicated';
+var freeTranslateInstanceNameEdited = false;
 var freeTranslateTreeCache = [];
 var freeTranslateSelection = {
   excludedItems: {},
@@ -1193,9 +1195,24 @@ var freeTranslateSelection = {
 };
 
 function getFreeTranslateLangLabel(code, uiIsEs) {
-  if (code === 'es') return uiIsEs ? 'Español' : 'Spanish';
-  if (code === 'en') return uiIsEs ? 'Inglés' : 'English';
-  return code;
+  var map = {
+    en: uiIsEs ? 'Inglés' : 'English',
+    es: 'Español',
+    fr: uiIsEs ? 'Francés' : 'Français',
+    de: uiIsEs ? 'Alemán' : 'Deutsch',
+    pt: uiIsEs ? 'Portugués' : 'Português',
+    it: uiIsEs ? 'Italiano' : 'Italiano'
+  };
+  return map[code] || code;
+}
+
+function getDefaultTranslatedInstanceName(targetLang) {
+  var langDisplay = getFreeTranslateLangLabel(targetLang, state.langFilter === 'es');
+  var baseName = 'Translated (' + langDisplay + ')';
+  if (!data || !data.instances || !data.instances[baseName]) return baseName;
+  var suffix = 2;
+  while (data.instances[baseName + ' ' + suffix]) suffix++;
+  return baseName + ' ' + suffix;
 }
 
 function updateFreeTranslateServerLabel() {
@@ -1207,13 +1224,17 @@ function updateFreeTranslateServerLabel() {
   hostEl.textContent = info.host;
 }
 
-function buildFreeTranslateSnapshot() {
+function buildFreeTranslateSnapshot(sourceLang) {
   var cvCopy = JSON.parse(JSON.stringify(data || {}));
   delete cvCopy.instances;
   delete cvCopy._templates;
   delete cvCopy.templates;
   delete cvCopy._style;
   delete cvCopy._activeInstanceName;
+  delete cvCopy._hiddenFields;
+  delete cvCopy._sections;
+  delete cvCopy._propertyNames;
+  delete cvCopy._sectionOrder;
   if (activeInstance && activeInstance.overwrites) {
     applyOverwrites(cvCopy, activeInstance.overwrites);
   }
@@ -1222,7 +1243,33 @@ function buildFreeTranslateSnapshot() {
     state.propertyNames || {},
     (activeInstance && activeInstance.propertyNames) ? activeInstance.propertyNames : {}
   );
-  return { cvCopy: cvCopy, propNamesSnapshot: propNamesSnapshot };
+  var visibilityCtx = {
+    sections: state.sections || {},
+    instanceVisibility: (activeInstance && activeInstance.visibility) ? activeInstance.visibility : null,
+    hiddenFields: (data && data._hiddenFields) ? data._hiddenFields : null,
+    langFilter: sourceLang || state.langFilter || 'all'
+  };
+  return { cvCopy: cvCopy, propNamesSnapshot: propNamesSnapshot, visibilityCtx: visibilityCtx };
+}
+
+function refreshFreeTranslateTree() {
+  if (typeof FreeTranslator === 'undefined') return;
+  var srcSel = el('freeTranslateSourceLangSelect');
+  var srcLang = (srcSel && srcSel.value) || freeTranslatePendingPair.source || 'en';
+  var snap = buildFreeTranslateSnapshot(srcLang);
+  freeTranslateTreeCache = FreeTranslator.inspectTranslatableTree(
+    snap.cvCopy,
+    state.sections || {},
+    snap.propNamesSnapshot,
+    snap.visibilityCtx
+  );
+  freeTranslateSelection = {
+    excludedItems: {},
+    excludedSectionTitles: {},
+    excludedPropKeys: {},
+    expandedSections: {}
+  };
+  renderFreeTranslateScopeList();
 }
 
 function isFreeTranslateChildChecked(sec, childKind, childId) {
@@ -1433,22 +1480,43 @@ function renderFreeTranslateScopeList() {
   updateFreeTranslateScopeSummary();
 }
 
-function openFreeTranslateModal(sourceLang, targetLang) {
+function openFreeTranslateModal(sourceLang, targetLang, triggerSource) {
   if (typeof FreeTranslator === 'undefined') return;
   var isEs = state.langFilter === 'es';
-  freeTranslatePendingPair = {
-    source: sourceLang && sourceLang !== 'all' ? sourceLang : (targetLang === 'es' ? 'en' : 'es'),
-    target: targetLang || state.langFilter || 'es'
-  };
+  freeTranslateTriggerSource = triggerSource || 'dedicated';
 
-  var targetLbl = el('freeTranslateTargetLangText');
-  if (targetLbl) targetLbl.textContent = getFreeTranslateLangLabel(freeTranslatePendingPair.target, isEs);
+  var resolvedSrc = (sourceLang && sourceLang !== 'all') ? sourceLang : (isEs ? 'es' : 'en');
+  var resolvedTgt = targetLang || (resolvedSrc === 'es' ? 'en' : 'es');
+  if (resolvedSrc === resolvedTgt) {
+    resolvedTgt = resolvedSrc === 'es' ? 'en' : 'es';
+  }
+  freeTranslatePendingPair = { source: resolvedSrc, target: resolvedTgt };
+
+  var srcSel = el('freeTranslateSourceLangSelect');
+  var tgtSel = el('freeTranslateTargetLangSelect');
+  if (srcSel) srcSel.value = resolvedSrc;
+  if (tgtSel) tgtSel.value = resolvedTgt;
 
   var svcSel = el('freeTranslateServiceSelect');
   if (svcSel && state && state.freeTranslateService) {
     svcSel.value = state.freeTranslateService;
   }
   updateFreeTranslateServerLabel();
+
+  var modeSel = el('freeTranslateModeSelect');
+  if (modeSel) modeSel.value = 'instance';
+  var instNameRow = el('freeTranslateInstanceNameRow');
+  if (instNameRow) instNameRow.style.display = 'block';
+  var instNameInp = el('freeTranslateInstanceNameInput');
+  freeTranslateInstanceNameEdited = false;
+  if (instNameInp) instNameInp.value = getDefaultTranslatedInstanceName(resolvedTgt);
+
+  var dontAskRow = el('freeTranslateDontAskRow');
+  if (dontAskRow) {
+    dontAskRow.style.display = (freeTranslateTriggerSource === 'lang_switch') ? 'flex' : 'none';
+  }
+  var dontAskCheck = el('dontAskFreeTranslateCheck');
+  if (dontAskCheck) dontAskCheck.checked = false;
 
   var progWrap = el('freeTranslateProgressWrap');
   if (progWrap) progWrap.style.display = 'none';
@@ -1458,23 +1526,16 @@ function openFreeTranslateModal(sourceLang, targetLang) {
   var confirmBtn = el('confirmFreeTranslateBtn');
   if (confirmBtn) confirmBtn.disabled = false;
   var confirmBtnText = el('confirmFreeTranslateBtnText');
-  if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+  if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Crear Instancia Traducida' : 'Create Translated Instance';
   var cancelBtn = el('cancelFreeTranslateBtn');
-  if (cancelBtn) cancelBtn.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+  if (cancelBtn) {
+    cancelBtn.textContent = (freeTranslateTriggerSource === 'lang_switch')
+      ? (isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only')
+      : (isEs ? 'Cancelar' : 'Cancel');
+  }
 
-  var dontAskCheck = el('dontAskFreeTranslateCheck');
-  if (dontAskCheck) dontAskCheck.checked = false;
-
-  // Dynamically inspect the active CV sections & elements (zero hardcoded section names)
-  var snap = buildFreeTranslateSnapshot();
-  freeTranslateTreeCache = FreeTranslator.inspectTranslatableTree(snap.cvCopy, state.sections || {}, snap.propNamesSnapshot);
-  freeTranslateSelection = {
-    excludedItems: {},
-    excludedSectionTitles: {},
-    excludedPropKeys: {},
-    expandedSections: {}
-  };
-  renderFreeTranslateScopeList();
+  // Dynamically inspect ONLY currently displayed/visible CV sections & elements
+  refreshFreeTranslateTree();
 
   openModal('freeTranslateModal');
 }
@@ -1485,15 +1546,14 @@ function cancelFreeTranslateModal() {
     freeTranslateAbortController = null;
   }
   var dontAskCheck = el('dontAskFreeTranslateCheck');
-  if (dontAskCheck && dontAskCheck.checked) {
+  if (freeTranslateTriggerSource === 'lang_switch' && dontAskCheck && dontAskCheck.checked) {
     dontAskFreeTranslateSession = true;
   }
   closeModal('freeTranslateModal');
 }
 
-function applyTranslatedCvResult(result, targetLang, mode) {
+function applyTranslatedCvResult(result, targetLang, mode, customInstanceName) {
   var isEs = state.langFilter === 'es';
-  var langDisplay = targetLang === 'es' ? 'Español' : 'English';
 
   if (mode === 'inplace') {
     if (activeInstance) {
@@ -1519,7 +1579,8 @@ function applyTranslatedCvResult(result, targetLang, mode) {
 
   // Default: Create a new Tailored Instance (non-destructive)
   if (!data.instances) data.instances = {};
-  var baseName = 'Translated (' + langDisplay + ')';
+  var rawName = (customInstanceName || '').trim();
+  var baseName = rawName || getDefaultTranslatedInstanceName(targetLang);
   var instanceName = baseName;
   var suffix = 2;
   while (data.instances[instanceName]) {
@@ -1528,10 +1589,19 @@ function applyTranslatedCvResult(result, targetLang, mode) {
   }
 
   var currentStyle = getActiveStyle();
+  var inheritedVis = activeInstance && activeInstance.visibility
+    ? JSON.parse(JSON.stringify(activeInstance.visibility))
+    : {};
+  if (!activeInstance && data && data._hiddenFields) {
+    Object.keys(data._hiddenFields).forEach(function(k) {
+      if (data._hiddenFields[k]) inheritedVis[k] = false;
+    });
+  }
+
   data.instances[instanceName] = {
     style: JSON.parse(JSON.stringify(currentStyle)),
     overwrites: result.overwrites,
-    visibility: activeInstance && activeInstance.visibility ? JSON.parse(JSON.stringify(activeInstance.visibility)) : {},
+    visibility: inheritedVis,
     propertyNames: result.propertyNames || {},
     sections: result.sections || JSON.parse(JSON.stringify(state.sections))
   };
@@ -1550,14 +1620,26 @@ function applyTranslatedCvResult(result, targetLang, mode) {
 async function executeFreeTranslate() {
   var isEs = state.langFilter === 'es';
   var dontAskCheck = el('dontAskFreeTranslateCheck');
-  if (dontAskCheck && dontAskCheck.checked) {
+  if (freeTranslateTriggerSource === 'lang_switch' && dontAskCheck && dontAskCheck.checked) {
     dontAskFreeTranslateSession = true;
   }
 
+  var srcSel = el('freeTranslateSourceLangSelect');
+  var tgtSel = el('freeTranslateTargetLangSelect');
   var svcSel = el('freeTranslateServiceSelect');
   var modeSel = el('freeTranslateModeSelect');
+  var instNameInp = el('freeTranslateInstanceNameInput');
+
+  var sourceLang = (srcSel && srcSel.value) || freeTranslatePendingPair.source || 'en';
+  var targetLang = (tgtSel && tgtSel.value) || freeTranslatePendingPair.target || 'es';
+  if (sourceLang === targetLang) {
+    alert(isEs ? 'El idioma de origen y destino deben ser diferentes.' : 'Source and target languages must be different.');
+    return;
+  }
+
   var service = (svcSel && svcSel.value) || 'mymemory';
   var mode = (modeSel && modeSel.value) || 'instance';
+  var customInstName = instNameInp ? instNameInp.value : '';
   state.freeTranslateService = service;
 
   var confirmBtn = el('confirmFreeTranslateBtn');
@@ -1574,7 +1656,7 @@ async function executeFreeTranslate() {
   if (progWrap) progWrap.style.display = 'block';
   if (progBar) progBar.style.width = '4%';
 
-  var snap = buildFreeTranslateSnapshot();
+  var snap = buildFreeTranslateSnapshot(sourceLang);
 
   freeTranslateAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
@@ -1583,11 +1665,12 @@ async function executeFreeTranslate() {
       cvData: snap.cvCopy,
       sections: state.sections || {},
       propertyNames: snap.propNamesSnapshot,
+      visibilityCtx: snap.visibilityCtx,
       excludedPaths: freeTranslateSelection.excludedItems,
       excludedSectionTitles: freeTranslateSelection.excludedSectionTitles,
       excludedPropKeys: freeTranslateSelection.excludedPropKeys,
-      sourceLang: freeTranslatePendingPair.source,
-      targetLang: freeTranslatePendingPair.target,
+      sourceLang: sourceLang,
+      targetLang: targetLang,
       service: service,
       signal: freeTranslateAbortController ? freeTranslateAbortController.signal : undefined,
       onProgress: function(done, total, currentPath) {
@@ -1596,15 +1679,15 @@ async function executeFreeTranslate() {
         if (progCount) progCount.textContent = done + ' / ' + total;
         if (progText) {
           progText.textContent = isEs
-            ? ('Traduciendo campos del CV' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...')
-            : ('Translating CV fields' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...');
+            ? ('Traduciendo campos visibles' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...')
+            : ('Translating visible fields' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...');
         }
       }
     });
 
     freeTranslateAbortController = null;
     closeModal('freeTranslateModal');
-    applyTranslatedCvResult(result, freeTranslatePendingPair.target, mode);
+    applyTranslatedCvResult(result, targetLang, mode, customInstName);
   } catch (err) {
     freeTranslateAbortController = null;
     if (err && (err.message === 'ABORTED' || err.name === 'AbortError')) {
@@ -1614,13 +1697,58 @@ async function executeFreeTranslate() {
       alert((isEs ? 'Error en la traducción gratuita: ' : 'Free translation error: ') + (err ? err.message : 'Unknown error'));
     }
     if (confirmBtn) confirmBtn.disabled = false;
-    if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
-    if (cancelBtn) cancelBtn.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+    if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Crear Instancia Traducida' : 'Create Translated Instance';
+    if (cancelBtn) cancelBtn.textContent = isEs ? 'Cancelar' : 'Cancel';
     if (progWrap) progWrap.style.display = 'none';
     updateFreeTranslateScopeSummary();
   }
 }
 
+var freeTranslateSrcSel = el('freeTranslateSourceLangSelect');
+if (freeTranslateSrcSel) {
+  freeTranslateSrcSel.onchange = function(e) {
+    freeTranslatePendingPair.source = e.target.value;
+    var tgtSel = el('freeTranslateTargetLangSelect');
+    if (tgtSel && tgtSel.value === e.target.value) {
+      tgtSel.value = (e.target.value === 'es') ? 'en' : 'es';
+      freeTranslatePendingPair.target = tgtSel.value;
+      if (!freeTranslateInstanceNameEdited && el('freeTranslateInstanceNameInput')) {
+        el('freeTranslateInstanceNameInput').value = getDefaultTranslatedInstanceName(tgtSel.value);
+      }
+    }
+    refreshFreeTranslateTree();
+  };
+}
+var freeTranslateTgtSel = el('freeTranslateTargetLangSelect');
+if (freeTranslateTgtSel) {
+  freeTranslateTgtSel.onchange = function(e) {
+    freeTranslatePendingPair.target = e.target.value;
+    if (!freeTranslateInstanceNameEdited && el('freeTranslateInstanceNameInput')) {
+      el('freeTranslateInstanceNameInput').value = getDefaultTranslatedInstanceName(e.target.value);
+    }
+  };
+}
+var freeTranslateInstNameInp = el('freeTranslateInstanceNameInput');
+if (freeTranslateInstNameInp) {
+  freeTranslateInstNameInp.oninput = function() {
+    freeTranslateInstanceNameEdited = true;
+  };
+}
+var freeTranslateModeSel = el('freeTranslateModeSelect');
+if (freeTranslateModeSel) {
+  freeTranslateModeSel.onchange = function(e) {
+    var isInst = e.target.value === 'instance';
+    var row = el('freeTranslateInstanceNameRow');
+    if (row) row.style.display = isInst ? 'block' : 'none';
+    var isEs = state.langFilter === 'es';
+    var btnTxt = el('confirmFreeTranslateBtnText');
+    if (btnTxt) {
+      btnTxt.textContent = isInst
+        ? (isEs ? 'Crear Instancia Traducida' : 'Create Translated Instance')
+        : (isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV');
+    }
+  };
+}
 var freeTranslateSvcSel = el('freeTranslateServiceSelect');
 if (freeTranslateSvcSel) {
   freeTranslateSvcSel.onchange = function(e) {
@@ -2324,6 +2452,11 @@ el('instanceSelect').onchange = function(e) {
   if (e.target.value === '__manage__') {
     showInstanceManagerModal();
     e.target.value = currentInstanceName;
+  } else if (e.target.value === '__translate__') {
+    e.target.value = currentInstanceName;
+    var srcL = (state.langFilter === 'es') ? 'es' : 'en';
+    var tgtL = (srcL === 'es') ? 'en' : 'es';
+    openFreeTranslateModal(srcL, tgtL, 'dedicated');
   } else {
     loadInstance(e.target.value);
   }
@@ -2332,6 +2465,15 @@ el('instanceSelect').onchange = function(e) {
 if (el('manageInstancesBtn')) {
   el('manageInstancesBtn').onclick = function() {
     showInstanceManagerModal();
+  };
+}
+
+if (el('createTranslatedInstanceBtn')) {
+  el('createTranslatedInstanceBtn').onclick = function() {
+    closeModal('dbManagerModal');
+    var srcL = (state.langFilter === 'es') ? 'es' : 'en';
+    var tgtL = (srcL === 'es') ? 'en' : 'es';
+    openFreeTranslateModal(srcL, tgtL, 'dedicated');
   };
 }
 
@@ -2379,7 +2521,7 @@ el('langFilterSelect').onchange = function(e) {
   updateUITranslations();
   renderAll();
   if (prevLang && prevLang !== 'all' && prevLang !== newLang && !dontAskFreeTranslateSession) {
-    openFreeTranslateModal(prevLang, newLang);
+    openFreeTranslateModal(prevLang, newLang, 'lang_switch');
   }
 };
 

@@ -565,6 +565,11 @@ function updateInstanceSelector() {
   optSep.textContent = '──────────';
   sel.appendChild(optSep);
 
+  var optTranslate = document.createElement('option');
+  optTranslate.value = '__translate__';
+  optTranslate.textContent = state.langFilter === 'es' ? '🌐 Crear instancia traducida...' : '🌐 Create Translated Instance...';
+  sel.appendChild(optTranslate);
+
   var optManage = document.createElement('option');
   optManage.value = '__manage__';
   optManage.textContent = state.langFilter === 'es' ? 'Administrar instancias...' : 'Manage CV Instances...';

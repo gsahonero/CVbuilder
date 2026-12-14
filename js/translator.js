@@ -44,6 +44,7 @@ var FreeTranslator = (function() {
     picture: true,
     firstname: true,
     lastname: true,
+    authors: true,
     doi: true,
     isbn: true,
     issn: true,
@@ -56,7 +57,33 @@ var FreeTranslator = (function() {
     templates: true,
     _templates: true,
     _style: true,
-    _activeInstanceName: true
+    _hiddenfields: true,
+    _sections: true,
+    _propertynames: true,
+    _sectionorder: true,
+    _activeinstancename: true,
+    all_sections: true,
+    labels: true,
+    theme: true,
+    sections: true
+  };
+
+  // Top-level metadata keys that are never rendered as CV sections (mirrors compiler.js ignoreKeys)
+  var NON_SECTION_TOP_KEYS = {
+    research_interests: true,
+    _templates: true,
+    templates: true,
+    _hiddenfields: true,
+    all_sections: true,
+    labels: true,
+    theme: true,
+    sections: true,
+    instances: true,
+    _style: true,
+    _sections: true,
+    _propertynames: true,
+    _sectionorder: true,
+    _activeinstancename: true
   };
 
   // Date keys that should only be translated if they contain alphabetic words (e.g. "Present", "Jan 2020")
@@ -304,43 +331,112 @@ var FreeTranslator = (function() {
   }
 
   /**
-   * Collects all translatable { path, value } entries from a CV data object or subtree.
+   * Checks whether a given CV path (section, item, or field) is actually visible/displayed,
+   * mirroring compiler.js's isFieldVisible() + renderAutoSectionHtml() rules.
    */
-  function collectTranslatableFields(cvObj, basePath, baseKey) {
+  function isNodeVisible(path, visibilityCtx, itemObj, secKey, idx) {
+    if (!visibilityCtx) return true;
+    var instVis = visibilityCtx.instanceVisibility || null;
+    var hiddenFields = visibilityCtx.hiddenFields || null;
+    var sectionsMeta = visibilityCtx.sections || null;
+    var langFilter = visibilityCtx.langFilter || null;
+
+    if (secKey) {
+      if (sectionsMeta && sectionsMeta[secKey] && sectionsMeta[secKey].include === false) return false;
+      if (instVis && instVis[secKey] === false) return false;
+    }
+
+    if (typeof idx === 'number' && secKey) {
+      var itemPath = secKey + '.' + idx;
+      if (instVis) {
+        if (Array.isArray(instVis[secKey]) && instVis[secKey][idx] === false) return false;
+        if (instVis[itemPath] === false) return false;
+        if (itemObj && itemObj.id && instVis[secKey + '.' + itemObj.id] === false) return false;
+      }
+      if (hiddenFields && hiddenFields[itemPath]) return false;
+      if (itemObj && typeof itemObj === 'object') {
+        if (itemObj.selected === false) return false;
+        if (langFilter && langFilter !== 'all' && itemObj.lang && itemObj.lang !== 'all' && itemObj.lang !== langFilter) {
+          return false;
+        }
+      }
+    }
+
+    if (path) {
+      if (instVis && instVis[path] !== undefined) {
+        return instVis[path] !== false;
+      }
+      if (instVis && itemObj && itemObj.id && secKey && typeof idx === 'number') {
+        var idxPrefix = secKey + '.' + idx;
+        if (path.indexOf(idxPrefix + '.') === 0) {
+          var idPath = secKey + '.' + itemObj.id + path.slice(idxPrefix.length);
+          if (instVis[idPath] !== undefined) return instVis[idPath] !== false;
+        }
+      }
+      if (hiddenFields && hiddenFields[path] !== undefined) {
+        return !hiddenFields[path];
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Collects all translatable { path, value } entries from a CV data object or subtree,
+   * strictly skipping any content that is hidden / not displayed.
+   */
+  function collectTranslatableFields(cvObj, basePath, baseKey, visibilityCtx, rootItemObj, rootSecKey, rootIdx) {
     var fields = [];
 
-    function walk(node, path, keyName) {
+    function walk(node, path, keyName, curItemObj, curSecKey, curIdx) {
+      if (path && !isNodeVisible(path, visibilityCtx, curItemObj, curSecKey, curIdx)) {
+        return;
+      }
       if (typeof node === 'string') {
         if (!shouldSkipValue(keyName, node, path)) {
           fields.push({ path: path, value: node });
         }
       } else if (Array.isArray(node)) {
         for (var i = 0; i < node.length; i++) {
-          walk(node[i], path ? (path + '.' + i) : String(i), keyName);
+          var elItem = node[i];
+          var elPath = path ? (path + '.' + i) : String(i);
+          var isTopArr = (path === keyName);
+          var nextItem = isTopArr ? elItem : curItemObj;
+          var nextSec = isTopArr ? keyName : curSecKey;
+          var nextIdx = isTopArr ? i : curIdx;
+          if (!isNodeVisible(elPath, visibilityCtx, nextItem, nextSec, nextIdx)) continue;
+          walk(elItem, elPath, keyName, nextItem, nextSec, nextIdx);
         }
       } else if (node && typeof node === 'object') {
         var keys = Object.keys(node);
         for (var k = 0; k < keys.length; k++) {
           var key = keys[k];
-          if (SKIP_KEYS[key.toLowerCase()] || key.indexOf('_') === 0) continue;
-          walk(node[key], path ? (path + '.' + key) : key, key);
+          var lk = key.toLowerCase();
+          if (SKIP_KEYS[lk] || key.indexOf('_') === 0) continue;
+          if (!path && NON_SECTION_TOP_KEYS[lk]) continue;
+          var childPath = path ? (path + '.' + key) : key;
+          var nextSecKey = !path ? key : curSecKey;
+          if (!path && !isNodeVisible(childPath, visibilityCtx, null, key, null)) continue;
+          walk(node[key], childPath, key, curItemObj, nextSecKey, curIdx);
         }
       }
     }
 
-    walk(cvObj, basePath || '', baseKey || '');
+    walk(cvObj, basePath || '', baseKey || '', rootItemObj || null, rootSecKey || null, typeof rootIdx === 'number' ? rootIdx : null);
     return fields;
   }
 
   /**
    * Dynamically inspects a CV object and builds a generalized tree of
-   * translatable sections and their child elements (array items or object fields).
+   * currently displayed/visible translatable sections and their child elements.
    * Zero hardcoded section names.
    */
-  function inspectTranslatableTree(cvData, sectionsIn, propNamesIn) {
+  function inspectTranslatableTree(cvData, sectionsIn, propNamesIn, visibilityCtx) {
     cvData = cvData || {};
     sectionsIn = sectionsIn || {};
     propNamesIn = propNamesIn || {};
+    var visCtx = visibilityCtx || { sections: sectionsIn };
+    if (!visCtx.sections) visCtx.sections = sectionsIn;
 
     var tree = [];
     var seenKeys = {};
@@ -354,11 +450,12 @@ var FreeTranslator = (function() {
       seenKeys[secKey] = true;
 
       var lowerSec = secKey.toLowerCase();
-      if (SKIP_KEYS[lowerSec] || secKey.indexOf('_') === 0) continue;
+      if (SKIP_KEYS[lowerSec] || NON_SECTION_TOP_KEYS[lowerSec] || secKey.indexOf('_') === 0) continue;
+      if (!(secKey in cvData)) continue;
+
+      if (!isNodeVisible(secKey, visCtx, null, secKey, null)) continue;
 
       var secMeta = sectionsIn[secKey];
-      if (secMeta && secMeta.include === false) continue;
-
       var node = cvData[secKey];
       var secTitleVal = (secMeta && typeof secMeta.title === 'string' && secMeta.title.trim())
         ? secMeta.title.trim()
@@ -367,19 +464,20 @@ var FreeTranslator = (function() {
 
       var items = [];
 
-      // Custom propertyNames belonging to this section (e.g. "skills.programming")
+      // Custom propertyNames belonging to this section (e.g. "skills.programming") — only if visible
       var secPropKeys = Object.keys(propNamesIn).filter(function(pk) {
         return (pk === secKey || pk.indexOf(secKey + '.') === 0)
           && typeof propNamesIn[pk] === 'string'
-          && propNamesIn[pk].trim().length > 0;
+          && propNamesIn[pk].trim().length > 0
+          && isNodeVisible(pk, visCtx, null, secKey, null);
       });
 
       if (Array.isArray(node)) {
         for (var idx = 0; idx < node.length; idx++) {
           var elItem = node[idx];
-          if (elItem && typeof elItem === 'object' && elItem.selected === false) continue;
           var itemPath = secKey + '.' + idx;
-          var itemFields = collectTranslatableFields(elItem, itemPath, secKey);
+          if (!isNodeVisible(itemPath, visCtx, elItem, secKey, idx)) continue;
+          var itemFields = collectTranslatableFields(elItem, itemPath, secKey, visCtx, elItem, secKey, idx);
           if (itemFields.length > 0) {
             items.push({
               id: itemPath,
@@ -395,7 +493,8 @@ var FreeTranslator = (function() {
           var subKey = subKeys[sk];
           if (SKIP_KEYS[subKey.toLowerCase()] || subKey.indexOf('_') === 0) continue;
           var subPath = secKey + '.' + subKey;
-          var subFields = collectTranslatableFields(node[subKey], subPath, subKey);
+          if (!isNodeVisible(subPath, visCtx, null, secKey, null)) continue;
+          var subFields = collectTranslatableFields(node[subKey], subPath, subKey, visCtx, null, secKey, null);
           if (subFields.length > 0) {
             var previewVal = typeof node[subKey] === 'string' ? node[subKey].trim().split(/\r?\n/)[0] : '';
             var shortPrev = previewVal.length > 48 ? (previewVal.slice(0, 45) + '...') : previewVal;
@@ -429,21 +528,23 @@ var FreeTranslator = (function() {
         });
       }
 
+      // Only include a section if it actually has visible content to display
+      var hasVisibleContent = items.length > 0;
+      if (!hasVisibleContent) continue;
+
       var totalFieldCount = items.reduce(function(sum, it) {
         return sum + (it.kind === 'prop' ? 1 : it.fields.length);
       }, 0) + (secTitleVal ? 1 : 0);
 
-      if (totalFieldCount > 0) {
-        tree.push({
-          key: secKey,
-          title: displayTitle,
-          hasSectionTitle: !!secTitleVal,
-          sectionTitleValue: secTitleVal,
-          type: Array.isArray(node) ? 'array' : 'object',
-          items: items,
-          totalFields: totalFieldCount
-        });
-      }
+      tree.push({
+        key: secKey,
+        title: displayTitle,
+        hasSectionTitle: !!secTitleVal,
+        sectionTitleValue: secTitleVal,
+        type: Array.isArray(node) ? 'array' : 'object',
+        items: items,
+        totalFields: totalFieldCount
+      });
     }
 
     return tree;
@@ -485,19 +586,27 @@ var FreeTranslator = (function() {
     var excludedPaths = options.excludedPaths || null;
     var excludedSectionTitles = options.excludedSectionTitles || null;
     var excludedPropKeys = options.excludedPropKeys || null;
+    var visibilityCtx = options.visibilityCtx || { sections: sectionsIn };
+    if (!visibilityCtx.sections) visibilityCtx.sections = sectionsIn;
     var sourceLang = options.sourceLang || (options.targetLang === 'es' ? 'en' : 'es');
     var targetLang = options.targetLang || 'es';
     var service = options.service || 'mymemory';
     var onProgress = typeof options.onProgress === 'function' ? options.onProgress : function() {};
     var signal = options.signal;
 
-    var fields = collectTranslatableFields(cvData).filter(function(f) {
+    var fields = collectTranslatableFields(cvData, '', '', visibilityCtx).filter(function(f) {
       return !isPathExcluded(f.path, excludedPaths);
     });
 
-    // Collect section titles to translate
+    // Build set of sections that actually have visible content
+    var visibleTree = inspectTranslatableTree(cvData, sectionsIn, propNamesIn, visibilityCtx);
+    var visibleSecMap = {};
+    visibleTree.forEach(function(s) { visibleSecMap[s.key] = true; });
+
+    // Collect section titles to translate (only for visible sections with content)
     var sectionTasks = [];
     Object.keys(sectionsIn).forEach(function(secKey) {
+      if (!visibleSecMap[secKey]) return;
       if (excludedSectionTitles && excludedSectionTitles[secKey]) return;
       var sec = sectionsIn[secKey];
       if (sec && sec.include === false) return;
@@ -506,11 +615,13 @@ var FreeTranslator = (function() {
       }
     });
 
-    // Collect custom property names (e.g. skill group labels) to translate
+    // Collect custom property names (e.g. skill group labels) to translate (only if visible)
     var propTasks = [];
     Object.keys(propNamesIn).forEach(function(pKey) {
       if (excludedPropKeys && excludedPropKeys[pKey]) return;
       if (isPathExcluded(pKey, excludedPaths)) return;
+      var secKey = pKey.split('.')[0];
+      if (!isNodeVisible(pKey, visibilityCtx, null, secKey, null)) return;
       var val = propNamesIn[pKey];
       if (typeof val === 'string' && val.trim()) {
         propTasks.push({ key: pKey, value: val });

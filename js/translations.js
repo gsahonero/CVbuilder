@@ -332,19 +332,24 @@ function updateUITranslations() {
   var confExpBtn = el('confirmLatexExportBtnText');
   if (confExpBtn) confExpBtn.textContent = isEs ? 'Continuar y Exportar PDF' : 'Proceed & Export PDF';
 
-  // 13b. Free Online CV Translation Modal Labels
+  // 13b. Free Online CV Translation / Create Translated Instance Modal Labels
   var ftTitle = el('freeTranslateTitleLbl');
-  if (ftTitle) ftTitle.textContent = isEs ? 'Traducción Gratuita de CV en Línea' : 'Free Online CV Translation';
+  if (ftTitle) ftTitle.textContent = isEs ? 'Crear Instancia de CV Traducida (Gratis)' : 'Create Translated CV Instance (Free)';
   var ftNotice = el('freeTranslateNoticeBody');
   if (ftNotice) {
-    var tgtName = isEs ? 'Español' : 'English';
     var ftHost = (typeof FreeTranslator !== 'undefined' && typeof state === 'object' && state)
       ? FreeTranslator.getServiceInfo(state.freeTranslateService || 'mymemory').host
       : 'api.mymemory.translated.net';
     ftNotice.innerHTML = isEs
-      ? 'Cambiaste el idioma a <strong id="freeTranslateTargetLangText">' + tgtName + '</strong>. ¿Deseas traducir automáticamente el contenido de tu CV gratis?<br><br>Los campos de texto de tu CV se transmitirán por HTTPS a un servicio remoto gratuito de traducción (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) sin necesidad de clave API.'
-      : 'You switched the language to <strong id="freeTranslateTargetLangText">' + tgtName + '</strong>. Would you like to automatically translate your CV content for free?<br><br>Your CV text fields will be transmitted over HTTPS to a free remote translation service (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) without requiring an API key.';
+      ? 'Solo los campos de texto actualmente <strong>visibles</strong> de tu CV se transmitirán por HTTPS a un servicio remoto gratuito de traducción (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) sin necesidad de clave API.'
+      : 'Only currently <strong>visible</strong> CV text fields will be transmitted over HTTPS to a free remote translation service (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) without requiring an API key.';
   }
+  var ftSrcLbl = el('freeTranslateSourceLangLbl');
+  if (ftSrcLbl) ftSrcLbl.textContent = isEs ? 'Idioma de Origen' : 'Source Language';
+  var ftTgtLbl = el('freeTranslateTargetLangLbl');
+  if (ftTgtLbl) ftTgtLbl.textContent = isEs ? 'Idioma de Destino' : 'Target Language';
+  var ftInstNameLbl = el('freeTranslateInstanceNameLbl');
+  if (ftInstNameLbl) ftInstNameLbl.textContent = isEs ? 'Nombre de la Nueva Instancia' : 'New Instance Name';
   var ftSvcLbl = el('freeTranslateServiceLbl');
   if (ftSvcLbl) ftSvcLbl.textContent = isEs ? 'Servicio de Traducción' : 'Translation Service';
   var ftSvcSel = el('freeTranslateServiceSelect');
@@ -362,15 +367,20 @@ function updateUITranslations() {
   var ftDontAsk = el('dontAskFreeTranslateLbl');
   if (ftDontAsk) ftDontAsk.textContent = isEs ? 'No volver a preguntar durante esta sesión' : 'Don\'t ask again during this session';
   var ftCancel = el('cancelFreeTranslateBtn');
-  if (ftCancel) ftCancel.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+  if (ftCancel) ftCancel.textContent = isEs ? 'Cancelar' : 'Cancel';
   var ftConfirm = el('confirmFreeTranslateBtnText');
-  if (ftConfirm) ftConfirm.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+  if (ftConfirm) ftConfirm.textContent = isEs ? 'Crear Instancia Traducida' : 'Create Translated Instance';
   var ftScopeLbl = el('freeTranslateScopeLbl');
-  if (ftScopeLbl) ftScopeLbl.textContent = isEs ? 'Secciones y Elementos a Traducir' : 'Sections & Items to Translate';
+  if (ftScopeLbl) ftScopeLbl.textContent = isEs ? 'Secciones y Elementos Visibles a Traducir' : 'Visible Sections & Items to Translate';
   var ftAllBtn = el('freeTranslateSelectAllBtn');
   if (ftAllBtn) ftAllBtn.textContent = isEs ? 'Todos' : 'All';
   var ftNoneBtn = el('freeTranslateSelectNoneBtn');
   if (ftNoneBtn) ftNoneBtn.textContent = isEs ? 'Ninguno' : 'None';
+  var createTransInstBtn = el('createTranslatedInstanceBtn');
+  if (createTransInstBtn) createTransInstBtn.textContent = isEs ? '🌐 Crear Instancia Traducida' : '🌐 Create Translated Instance';
+  if (typeof updateInstanceSelector === 'function' && el('instanceSelect')) {
+    updateInstanceSelector();
+  }
 
   // 12. Add Section Modal Assistant Labels
   var addSecTitle = el('addSectionModalTitle');
