@@ -651,21 +651,37 @@ function renderOutline(){
     if(Array.isArray(v)){
       v.forEach(function(item,i){
         var label='#'+(i+1);
-        if(isObj(item)) label=item.title||item.degree||item.role||item.organization||item.institution||item.language||item.description||label;
+        if(isObj(item)) {
+          var ov = (activeInstance && activeInstance.overwrites) ? activeInstance.overwrites : null;
+          var getF = function(f) {
+            var p = k + '.' + i + '.' + f;
+            if (ov && ov[p] !== undefined && ov[p] !== '') return ov[p];
+            if (ov && item.id) {
+              var idP = k + '.' + item.id + '.' + f;
+              if (ov[idP] !== undefined && ov[idP] !== '') return ov[idP];
+            }
+            return item[f];
+          };
+          label = getF('title') || getF('degree') || getF('role') || getF('organization') || getF('institution') || getF('language') || getF('description') || label;
+        }
         var a=document.createElement('a'); a.href='#'+slugId(k,i); a.className='outline-link';
         a.innerHTML='<span class="olabel">'+esc(label)+'</span><span class="otype">entry</span>';
         lst.appendChild(a);
       });
     } else if(isObj(v) && (k === 'skills' || (Object.keys(v).length > 0 && Array.isArray(v[Object.keys(v)[0]])))){
       Object.keys(v).forEach(function(group){
+        if (group === 'selected' || group === 'lang' || group.indexOf('_') === 0) return;
+        var gLabel = (typeof getPropertyName === 'function') ? getPropertyName(k + '.' + group, human(group)) : human(group);
         var a=document.createElement('a'); a.href='#skill-group-'+k+'-'+group; a.className='outline-link';
-        a.innerHTML='<span class="olabel">'+esc(human(group))+'</span><span class="otype">group</span>';
+        a.innerHTML='<span class="olabel">'+esc(gLabel)+'</span><span class="otype">group</span>';
         lst.appendChild(a);
       });
     } else if(isObj(v)){
       Object.keys(v).forEach(function(field){
+        if (field === 'selected' || field === 'lang' || field.indexOf('_') === 0) return;
+        var fLabel = (typeof getPropertyName === 'function') ? getPropertyName(k + '.' + field, human(field)) : (state.propertyNames[k+'.'+field]||human(field));
         var a=document.createElement('a'); a.href='#field-'+k+'-'+field; a.className='outline-link';
-        a.innerHTML='<span class="olabel">'+esc(state.propertyNames[k+'.'+field]||human(field))+'</span><span class="otype">field</span>';
+        a.innerHTML='<span class="olabel">'+esc(fLabel)+'</span><span class="otype">field</span>';
         lst.appendChild(a);
       });
     }
@@ -854,29 +870,47 @@ function renderEditor(){
   if (typeof activeInstance !== 'undefined' && activeInstance && currentInstanceName !== 'None (Master CV)') {
     var banner = document.createElement('div');
     banner.className = 'instance-active-banner';
-    banner.style.cssText = 'background: oklch(from var(--color-primary) 0.96 c h); border: 1px solid var(--color-primary); color: var(--color-primary-dark, #1e3a8a); padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); font-weight: 500;';
-    if (document.documentElement.getAttribute('data-theme') === 'dark') {
-      banner.style.cssText = 'background: oklch(from var(--color-primary) 0.15 c h); border: 1px solid var(--color-primary); color: oklch(from var(--color-primary) 0.85 c h); padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); font-weight: 500;';
-    }
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    banner.style.cssText = isDark
+      ? 'background: oklch(from var(--color-primary) l c h / .10); border: 1px solid oklch(from var(--color-primary) l c h / .35); border-left: 3px solid var(--color-primary); color: var(--color-text); padding: 12px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--space-4);'
+      : 'background: oklch(from var(--color-primary) l c h / .06); border: 1px solid oklch(from var(--color-primary) l c h / .28); border-left: 3px solid var(--color-primary); color: var(--color-text); padding: 12px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--space-4);';
 
     var overrideKeys = Object.keys(activeInstance.overwrites || {});
     var overrideCount = overrideKeys.length;
-    var countText = isEs 
-      ? overrideCount + ' ' + (overrideCount === 1 ? 'campo personalizado' : 'campos personalizados')
+    var countText = isEs
+      ? overrideCount + ' ' + (overrideCount === 1 ? 'campo adaptado' : 'campos adaptados')
       : overrideCount + ' ' + (overrideCount === 1 ? 'tailored field' : 'tailored fields');
-    
-    var titleText = t('editing_tailored_instance', { name: currentInstanceName });
-    var descText = t('changes_apply_this_only');
-    var roleBadge = (activeInstance.targetRole && activeInstance.targetRole.trim())
-      ? ' <span class="pill" style="font-size:11px; font-weight:700; background:oklch(from var(--color-primary) l c h / .15); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .3)">🎯 ' + esc(activeInstance.targetRole) + '</span>'
-      : '';
 
-    banner.innerHTML = '<div>'
-      + '<span style="display:flex; align-items:center; gap:6px; flex-wrap:wrap"><strong>' + esc(titleText) + '</strong>' + roleBadge + ' <span style="font-weight:normal">(' + countText + '). ' + esc(descText) + '</span></span>'
+    var isTranslated = !!(activeInstance.translation && activeInstance.translation.targetLang);
+    var trBadge = '';
+    if (isTranslated) {
+      var tr = activeInstance.translation;
+      var srcC = String(tr.sourceLang || 'en').toUpperCase();
+      var tgtC = String(tr.targetLang).toUpperCase();
+      trBadge = '<span class="pill" style="font-size:10px; font-weight:700; padding:2px 7px; background:oklch(from var(--color-primary) l c h / .18); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .35)">🌐 ' + esc(srcC) + ' → ' + esc(tgtC) + '</span>';
+    }
+    var roleBadge = (activeInstance.targetRole && activeInstance.targetRole.trim())
+      ? '<span class="pill" style="font-size:10px; font-weight:700; padding:2px 7px; background:oklch(from var(--color-primary) l c h / .14); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .3)">🎯 ' + esc(activeInstance.targetRole) + '</span>'
+      : '';
+    var countBadge = '<span class="pill" style="font-size:10px; font-weight:600; padding:2px 7px; background:var(--color-surface-offset); color:var(--color-text-muted); border:1px solid oklch(from var(--color-text) l c h / .12)">' + esc(countText) + '</span>';
+
+    var headingLabel = isTranslated
+      ? (isEs ? 'Instancia Traducida:' : 'Translated Instance:')
+      : (isEs ? 'Instancia Adaptada:' : 'Tailored Instance:');
+    var descText = t('changes_apply_this_only');
+
+    banner.innerHTML = ''
+      + '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap">'
+      + '  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:var(--text-sm)">'
+      + '    <span style="color:var(--color-text-muted); font-weight:600">' + esc(headingLabel) + '</span>'
+      + '    <strong style="color:var(--color-text)">' + esc(currentInstanceName) + '</strong>'
+      + '  </div>'
+      + '  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap">' + trBadge + roleBadge + countBadge + '</div>'
       + '</div>'
-      + '<div style="display:flex; gap:var(--space-2); align-items:center; flex-shrink:0">'
-      + '<button class="btn btn-xs btn-ghost" id="instanceBannerBackBtn" style="border:1px solid currentColor">' + esc(t('switch_to_master')) + '</button>'
-      + (overrideCount > 0 ? '<button class="btn btn-xs btn-primary" id="instanceBannerMergeBtn">' + esc(t('merge_all_to_master')) + '</button>' : '')
+      + '<div class="tiny muted" style="line-height:1.4">' + esc(descText) + '</div>'
+      + '<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:2px">'
+      + '  <button class="btn btn-xs btn-ghost" id="instanceBannerBackBtn" style="border:1px solid oklch(from var(--color-text) l c h / .2)">' + esc(t('switch_to_master')) + '</button>'
+      + (overrideCount > 0 ? '  <button class="btn btn-xs ' + (isTranslated ? 'btn-ghost' : 'btn-primary') + '" id="instanceBannerMergeBtn"' + (isTranslated ? ' style="border:1px solid oklch(from var(--color-text) l c h / .16); color:var(--color-text-muted)"' : '') + '>' + esc(t('merge_all_to_master')) + '</button>' : '')
       + '</div>';
     host.appendChild(banner);
 

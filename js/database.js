@@ -54,14 +54,15 @@ function ensureEntryIds(target) {
 function saveCurrentDatabase() {
   if (!currentDbName) currentDbName = 'Default CV';
   ensureEntryIds(data);
-  if (typeof state !== 'undefined') {
+  var isMasterMode = (!activeInstance || currentInstanceName === 'None (Master CV)');
+  if (typeof state !== 'undefined' && isMasterMode) {
     if (!data._propertyNames) data._propertyNames = {};
     Object.assign(data._propertyNames, state.propertyNames || {});
     if (!data._sections) data._sections = {};
     Object.assign(data._sections, state.sections || {});
     data._sectionOrder = Object.keys(state.sections || {});
   }
-  if (currentInstanceName && currentInstanceName !== 'None (Master CV)') {
+  if (!isMasterMode) {
     data._activeInstanceName = currentInstanceName;
   } else {
     data._activeInstanceName = null;
@@ -415,6 +416,13 @@ function loadInstance(name) {
     activeInstance = null;
     currentInstanceName = 'None (Master CV)';
     if (data) data._activeInstanceName = null;
+    // Restore Master CV sections & propertyNames so instance titles never leak back
+    if (data && data._sections && typeof state !== 'undefined') {
+      state.sections = JSON.parse(JSON.stringify(data._sections));
+    }
+    if (data && data._propertyNames && typeof state !== 'undefined') {
+      state.propertyNames = JSON.parse(JSON.stringify(data._propertyNames));
+    }
     saveCurrentDatabase();
     applyStyleToUI(data._style || DEFAULT_STYLE);
     updateInstanceSelector();
@@ -424,16 +432,30 @@ function loadInstance(name) {
   if (!data.instances) data.instances = {};
   var inst = data.instances[name];
   if (inst) {
+    // Snapshot Master CV sections before switching away from Master so they stay intact
+    if (!activeInstance && data && typeof state !== 'undefined') {
+      if (!data._sections) data._sections = {};
+      Object.assign(data._sections, JSON.parse(JSON.stringify(state.sections || {})));
+    }
     activeInstance = inst;
     currentInstanceName = name;
     if (data) data._activeInstanceName = name;
     saveCurrentDatabase();
     if (inst.style) applyStyleToUI(inst.style);
     if (inst.sections) {
+      var baseSecs = (data && data._sections) ? JSON.parse(JSON.stringify(data._sections)) : JSON.parse(JSON.stringify(state.sections || {}));
       Object.keys(inst.sections).forEach(function(k) {
-        if (!state.sections[k]) state.sections[k] = {};
-        Object.assign(state.sections[k], inst.sections[k]);
+        if (!baseSecs[k]) baseSecs[k] = {};
+        Object.assign(baseSecs[k], inst.sections[k]);
       });
+      state.sections = baseSecs;
+    }
+    // Automatically sync UI language when switching to an EN/ES translated instance
+    if (inst.translation && (inst.translation.targetLang === 'en' || inst.translation.targetLang === 'es')) {
+      state.langFilter = inst.translation.targetLang;
+      var langSel = el('langFilterSelect');
+      if (langSel) langSel.value = inst.translation.targetLang;
+      if (typeof updateUITranslations === 'function') updateUITranslations();
     }
     updateInstanceSelector();
     renderAll();

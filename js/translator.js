@@ -94,6 +94,43 @@ var FreeTranslator = (function() {
     year: true
   };
 
+  // High-accuracy CV heading & common term glossary to prevent machine-translator
+  // mistranslations of short standalone headings (e.g. "Languages" -> "Habla", "Education" -> "Servicios de educación").
+  var CV_GLOSSARY = {
+    'education': { es: 'Educación', en: 'Education', fr: 'Formation', de: 'Ausbildung', pt: 'Educação', it: 'Istruzione' },
+    'educación': { en: 'Education', es: 'Educación', fr: 'Formation', de: 'Ausbildung', pt: 'Educação', it: 'Istruzione' },
+    'work experience': { es: 'Experiencia Laboral', en: 'Work Experience', fr: 'Expérience Professionnelle', de: 'Berufserfahrung', pt: 'Experiência Profissional', it: 'Esperienza Lavorativa' },
+    'experiencia laboral': { en: 'Work Experience', es: 'Experiencia Laboral', fr: 'Expérience Professionnelle', de: 'Berufserfahrung', pt: 'Experiência Profissional', it: 'Esperienza Lavorativa' },
+    'experience': { es: 'Experiencia', en: 'Experience', fr: 'Expérience', de: 'Erfahrung', pt: 'Experiência', it: 'Esperienza' },
+    'research experience': { es: 'Experiencia de Investigación', en: 'Research Experience', fr: 'Expérience de Recherche', de: 'Forschungserfahrung', pt: 'Experiência de Pesquisa', it: 'Esperienza di Ricerca' },
+    'teaching experience': { es: 'Experiencia Docente', en: 'Teaching Experience', fr: 'Expérience d\'Enseignement', de: 'Lehrerfahrung', pt: 'Experiência Docente', it: 'Esperienza Didattica' },
+    'teaching': { es: 'Docencia', en: 'Teaching', fr: 'Enseignement', de: 'Lehre', pt: 'Docência', it: 'Didattica' },
+    'publications': { es: 'Publicaciones', en: 'Publications', fr: 'Publications', de: 'Publikationen', pt: 'Publicações', it: 'Pubblicazioni' },
+    'publicaciones': { en: 'Publications', es: 'Publicaciones', fr: 'Publications', de: 'Publikationen', pt: 'Publicações', it: 'Pubblicazioni' },
+    'abstracts': { es: 'Resúmenes y Ponencias', en: 'Abstracts', fr: 'Résumés', de: 'Abstracts', pt: 'Resumos', it: 'Abstract' },
+    'awards': { es: 'Premios y Distinciones', en: 'Awards', fr: 'Prix et Distinctions', de: 'Auszeichnungen', pt: 'Prêmios e Distinções', it: 'Premi e Riconoscimenti' },
+    'awards & honors': { es: 'Premios y Distinciones', en: 'Awards & Honors', fr: 'Prix et Distinctions', de: 'Auszeichnungen', pt: 'Prêmios e Honrarias', it: 'Premi e Riconoscimenti' },
+    'awards and honors': { es: 'Premios y Distinciones', en: 'Awards and Honors', fr: 'Prix et Distinctions', de: 'Auszeichnungen', pt: 'Prêmios e Honrarias', it: 'Premi e Riconoscimenti' },
+    'skills': { es: 'Habilidades', en: 'Skills', fr: 'Compétences', de: 'Fähigkeiten', pt: 'Habilidades', it: 'Competenze' },
+    'habilidades': { en: 'Skills', es: 'Habilidades', fr: 'Compétences', de: 'Fähigkeiten', pt: 'Habilidades', it: 'Competenze' },
+    'languages': { es: 'Idiomas', en: 'Languages', fr: 'Langues', de: 'Sprachen', pt: 'Idiomas', it: 'Lingue' },
+    'idiomas': { en: 'Languages', es: 'Idiomas', fr: 'Langues', de: 'Sprachen', pt: 'Idiomas', it: 'Lingue' },
+    'projects': { es: 'Proyectos', en: 'Projects', fr: 'Projets', de: 'Projekte', pt: 'Projetos', it: 'Progetti' },
+    'proyectos': { en: 'Projects', es: 'Proyectos', fr: 'Projets', de: 'Projekte', pt: 'Projetos', it: 'Progetti' },
+    'continuing education': { es: 'Formación Continua', en: 'Continuing Education', fr: 'Formation Continue', de: 'Weiterbildung', pt: 'Educação Continuada', it: 'Formazione Continua' },
+    'programming': { es: 'Programación', en: 'Programming', fr: 'Programmation', de: 'Programmierung', pt: 'Programação', it: 'Programmazione' },
+    'tools': { es: 'Herramientas', en: 'Tools', fr: 'Outils', de: 'Werkzeuge', pt: 'Ferramentas', it: 'Strumenti' },
+    'present': { es: 'Actualidad', en: 'Present', fr: 'Présent', de: 'Heute', pt: 'Atual', it: 'Presente' },
+    'actualidad': { en: 'Present', es: 'Actualidad', fr: 'Présent', de: 'Heute', pt: 'Atual', it: 'Presente' }
+  };
+
+  function lookupGlossary(text, targetLang) {
+    if (!text || !targetLang) return null;
+    var norm = text.trim().toLowerCase().replace(/\s+/g, ' ');
+    var entry = CV_GLOSSARY[norm];
+    return (entry && entry[targetLang]) ? entry[targetLang] : null;
+  }
+
   function getServiceInfo(serviceId) {
     return SERVICES[serviceId] || SERVICES.mymemory;
   }
@@ -267,6 +304,9 @@ var FreeTranslator = (function() {
   async function translateText(text, sourceLang, targetLang, serviceId, signal) {
     if (typeof text !== 'string' || !text.trim()) return text;
     serviceId = serviceId || 'mymemory';
+
+    var glossaryHit = lookupGlossary(text, targetLang);
+    if (glossaryHit) return glossaryHit;
 
     var fullCacheKey = 'FULL|' + serviceId + '|' + sourceLang + '|' + targetLang + '|' + text;
     if (_cache[fullCacheKey] !== undefined) {
@@ -505,7 +545,8 @@ var FreeTranslator = (function() {
 
       var secMeta = sectionsIn[secKey];
       var node = cvData[secKey];
-      var secTitleVal = (secMeta && typeof secMeta.title === 'string' && secMeta.title.trim())
+      // "basics" is never rendered as a section title in the compiled CV
+      var secTitleVal = (lowerSec !== 'basics' && secMeta && typeof secMeta.title === 'string' && secMeta.title.trim())
         ? secMeta.title.trim()
         : '';
       var displayTitle = secTitleVal || formatKeyLabel(secKey);
@@ -657,9 +698,10 @@ var FreeTranslator = (function() {
       });
     });
 
-    // Collect section titles to translate (only for visible sections with content)
+    // Collect section titles to translate (only for visible sections with content; never "basics")
     var sectionTasks = [];
     Object.keys(sectionsIn).forEach(function(secKey) {
+      if (secKey.toLowerCase() === 'basics') return;
       if (!visibleSecMap[secKey]) return;
       if (excludedSectionTitles && excludedSectionTitles[secKey]) return;
       var sec = sectionsIn[secKey];
