@@ -1161,6 +1161,228 @@ if (latexCompilerSelect) {
   };
 }
 
+// ── FREE ONLINE CV TRANSLATION (Mirrors Remote LaTeX Compilation) ──
+var dontAskFreeTranslateSession = false;
+var freeTranslateAbortController = null;
+var freeTranslatePendingPair = { source: 'en', target: 'es' };
+
+function getFreeTranslateLangLabel(code, uiIsEs) {
+  if (code === 'es') return uiIsEs ? 'Español' : 'Spanish';
+  if (code === 'en') return uiIsEs ? 'Inglés' : 'English';
+  return code;
+}
+
+function updateFreeTranslateServerLabel() {
+  var svcSel = el('freeTranslateServiceSelect');
+  var hostEl = el('selectedTranslateServerText');
+  if (!hostEl) return;
+  var svcId = (svcSel && svcSel.value) || (state && state.freeTranslateService) || 'mymemory';
+  var info = (typeof FreeTranslator !== 'undefined') ? FreeTranslator.getServiceInfo(svcId) : { host: 'api.mymemory.translated.net' };
+  hostEl.textContent = info.host;
+}
+
+function openFreeTranslateModal(sourceLang, targetLang) {
+  if (typeof FreeTranslator === 'undefined') return;
+  var isEs = state.langFilter === 'es';
+  freeTranslatePendingPair = {
+    source: sourceLang && sourceLang !== 'all' ? sourceLang : (targetLang === 'es' ? 'en' : 'es'),
+    target: targetLang || state.langFilter || 'es'
+  };
+
+  var targetLbl = el('freeTranslateTargetLangText');
+  if (targetLbl) targetLbl.textContent = getFreeTranslateLangLabel(freeTranslatePendingPair.target, isEs);
+
+  var svcSel = el('freeTranslateServiceSelect');
+  if (svcSel && state && state.freeTranslateService) {
+    svcSel.value = state.freeTranslateService;
+  }
+  updateFreeTranslateServerLabel();
+
+  var progWrap = el('freeTranslateProgressWrap');
+  if (progWrap) progWrap.style.display = 'none';
+  var progBar = el('freeTranslateProgressBar');
+  if (progBar) progBar.style.width = '0%';
+
+  var confirmBtn = el('confirmFreeTranslateBtn');
+  if (confirmBtn) confirmBtn.disabled = false;
+  var confirmBtnText = el('confirmFreeTranslateBtnText');
+  if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+  var cancelBtn = el('cancelFreeTranslateBtn');
+  if (cancelBtn) cancelBtn.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+
+  var dontAskCheck = el('dontAskFreeTranslateCheck');
+  if (dontAskCheck) dontAskCheck.checked = false;
+
+  openModal('freeTranslateModal');
+}
+
+function cancelFreeTranslateModal() {
+  if (freeTranslateAbortController) {
+    try { freeTranslateAbortController.abort(); } catch (e) {}
+    freeTranslateAbortController = null;
+  }
+  var dontAskCheck = el('dontAskFreeTranslateCheck');
+  if (dontAskCheck && dontAskCheck.checked) {
+    dontAskFreeTranslateSession = true;
+  }
+  closeModal('freeTranslateModal');
+}
+
+function applyTranslatedCvResult(result, targetLang, mode) {
+  var isEs = state.langFilter === 'es';
+  var langDisplay = targetLang === 'es' ? 'Español' : 'English';
+
+  if (mode === 'inplace') {
+    if (activeInstance) {
+      if (!activeInstance.overwrites) activeInstance.overwrites = {};
+      Object.assign(activeInstance.overwrites, result.overwrites);
+      activeInstance.sections = result.sections;
+      activeInstance.propertyNames = result.propertyNames;
+    } else {
+      applyOverwrites(data, result.overwrites);
+    }
+    state.sections = result.sections;
+    state.propertyNames = result.propertyNames;
+    saveCurrentDatabase();
+    renderAll();
+    showToast(
+      isEs
+        ? 'CV traducido con éxito (' + result.translatedCount + ' campos).'
+        : 'CV translated successfully (' + result.translatedCount + ' fields).',
+      'success'
+    );
+    return;
+  }
+
+  // Default: Create a new Tailored Instance (non-destructive)
+  if (!data.instances) data.instances = {};
+  var baseName = 'Translated (' + langDisplay + ')';
+  var instanceName = baseName;
+  var suffix = 2;
+  while (data.instances[instanceName]) {
+    instanceName = baseName + ' ' + suffix;
+    suffix++;
+  }
+
+  var currentStyle = getActiveStyle();
+  data.instances[instanceName] = {
+    style: JSON.parse(JSON.stringify(currentStyle)),
+    overwrites: result.overwrites,
+    visibility: activeInstance && activeInstance.visibility ? JSON.parse(JSON.stringify(activeInstance.visibility)) : {},
+    propertyNames: result.propertyNames || {},
+    sections: result.sections || JSON.parse(JSON.stringify(state.sections))
+  };
+
+  loadInstance(instanceName);
+  saveCurrentDatabase();
+  showToast(
+    isEs
+      ? 'CV traducido (' + result.translatedCount + ' campos) → Instancia "' + instanceName + '".'
+      : 'CV translated (' + result.translatedCount + ' fields) → Instance "' + instanceName + '".',
+    'success',
+    4500
+  );
+}
+
+async function executeFreeTranslate() {
+  var isEs = state.langFilter === 'es';
+  var dontAskCheck = el('dontAskFreeTranslateCheck');
+  if (dontAskCheck && dontAskCheck.checked) {
+    dontAskFreeTranslateSession = true;
+  }
+
+  var svcSel = el('freeTranslateServiceSelect');
+  var modeSel = el('freeTranslateModeSelect');
+  var service = (svcSel && svcSel.value) || 'mymemory';
+  var mode = (modeSel && modeSel.value) || 'instance';
+  state.freeTranslateService = service;
+
+  var confirmBtn = el('confirmFreeTranslateBtn');
+  var confirmBtnText = el('confirmFreeTranslateBtnText');
+  var cancelBtn = el('cancelFreeTranslateBtn');
+  var progWrap = el('freeTranslateProgressWrap');
+  var progText = el('freeTranslateProgressText');
+  var progCount = el('freeTranslateProgressCount');
+  var progBar = el('freeTranslateProgressBar');
+
+  if (confirmBtn) confirmBtn.disabled = true;
+  if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Traduciendo...' : 'Translating...';
+  if (cancelBtn) cancelBtn.textContent = isEs ? 'Cancelar' : 'Cancel';
+  if (progWrap) progWrap.style.display = 'block';
+  if (progBar) progBar.style.width = '4%';
+
+  // Build resolved CV data snapshot
+  var cvCopy = JSON.parse(JSON.stringify(data || {}));
+  delete cvCopy.instances;
+  delete cvCopy._templates;
+  delete cvCopy.templates;
+  delete cvCopy._style;
+  delete cvCopy._activeInstanceName;
+  if (activeInstance && activeInstance.overwrites) {
+    applyOverwrites(cvCopy, activeInstance.overwrites);
+  }
+
+  var propNamesSnapshot = Object.assign(
+    {},
+    state.propertyNames || {},
+    (activeInstance && activeInstance.propertyNames) ? activeInstance.propertyNames : {}
+  );
+
+  freeTranslateAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+  try {
+    var result = await FreeTranslator.translateCvPayload({
+      cvData: cvCopy,
+      sections: state.sections || {},
+      propertyNames: propNamesSnapshot,
+      sourceLang: freeTranslatePendingPair.source,
+      targetLang: freeTranslatePendingPair.target,
+      service: service,
+      signal: freeTranslateAbortController ? freeTranslateAbortController.signal : undefined,
+      onProgress: function(done, total, currentPath) {
+        var pct = total > 0 ? Math.round((done / total) * 100) : 100;
+        if (progBar) progBar.style.width = Math.max(5, pct) + '%';
+        if (progCount) progCount.textContent = done + ' / ' + total;
+        if (progText) {
+          progText.textContent = isEs
+            ? ('Traduciendo campos del CV' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...')
+            : ('Translating CV fields' + (currentPath ? ' (' + currentPath.split('.')[0] + ')' : '') + '...');
+        }
+      }
+    });
+
+    freeTranslateAbortController = null;
+    closeModal('freeTranslateModal');
+    applyTranslatedCvResult(result, freeTranslatePendingPair.target, mode);
+  } catch (err) {
+    freeTranslateAbortController = null;
+    if (err && (err.message === 'ABORTED' || err.name === 'AbortError')) {
+      showToast(isEs ? 'Traducción cancelada.' : 'Translation cancelled.', 'info');
+    } else {
+      console.error(err);
+      alert((isEs ? 'Error en la traducción gratuita: ' : 'Free translation error: ') + (err ? err.message : 'Unknown error'));
+    }
+    if (confirmBtn) confirmBtn.disabled = false;
+    if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+    if (cancelBtn) cancelBtn.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+    if (progWrap) progWrap.style.display = 'none';
+  }
+}
+
+var freeTranslateSvcSel = el('freeTranslateServiceSelect');
+if (freeTranslateSvcSel) {
+  freeTranslateSvcSel.onchange = function(e) {
+    state.freeTranslateService = e.target.value;
+    updateFreeTranslateServerLabel();
+  };
+}
+var confirmFreeTransBtn = el('confirmFreeTranslateBtn');
+if (confirmFreeTransBtn) confirmFreeTransBtn.onclick = executeFreeTranslate;
+var cancelFreeTransBtn = el('cancelFreeTranslateBtn');
+if (cancelFreeTransBtn) cancelFreeTransBtn.onclick = cancelFreeTranslateModal;
+var closeFreeTransBtn = el('closeFreeTranslateModalBtn');
+if (closeFreeTransBtn) closeFreeTransBtn.onclick = cancelFreeTranslateModal;
+
 // Dynamic CSS injector for visual attention highlights
 (function() {
   var style = document.createElement('style');
@@ -1881,9 +2103,14 @@ if (el('instModalNameInput')) {
 }
 
 el('langFilterSelect').onchange = function(e) {
-  state.langFilter = e.target.value;
+  var prevLang = state.langFilter;
+  var newLang = e.target.value;
+  state.langFilter = newLang;
   updateUITranslations();
   renderAll();
+  if (prevLang && prevLang !== 'all' && prevLang !== newLang && !dontAskFreeTranslateSession) {
+    openFreeTranslateModal(prevLang, newLang);
+  }
 };
 
 // Visual Customizer Theme Bindings
@@ -3118,9 +3345,9 @@ function showAiMenu() {
     + '    <span style="font-size:18px">✨</span>'
     + '    <div style="text-align:left"><div>' + (isEs ? 'Mejorar tu CV' : 'Improve your CV') + '</div><div class="tiny muted">' + (isEs ? 'Auditoría e inspección interactiva del CV' : 'Interactive CV audit & achievement prompt') + '</div></div>'
     + '  </button>'
-    + '  <button class="btn btn-ghost" id="menuAiTranslateBtn" ' + (!isConfigured ? 'disabled title="' + (isEs ? 'Configure el proveedor de IA primero' : 'Please configure AI provider first') + '"' : '') + ' style="width:100%; justify-content:flex-start; height:46px; font-weight:600; font-size:13px; gap:10px; padding:0 12px; border:1px solid oklch(from var(--color-text) l c h / .12); border-radius:var(--radius-md); ' + (!isConfigured ? 'opacity:0.45; cursor:not-allowed;' : '') + '">'
+    + '  <button class="btn btn-ghost" id="menuAiTranslateBtn" style="width:100%; justify-content:flex-start; height:46px; font-weight:600; font-size:13px; gap:10px; padding:0 12px; border:1px solid oklch(from var(--color-text) l c h / .12); border-radius:var(--radius-md);">'
     + '    <span style="font-size:18px">🌐</span>'
-    + '    <div style="text-align:left"><div>' + (isEs ? 'Traducir CV Completo' : 'Translate CV') + '</div><div class="tiny muted">' + (isEs ? 'Traducción masiva a nueva instancia adaptada' : 'Bulk translate into new tailored instance') + '</div></div>'
+    + '    <div style="text-align:left"><div>' + (isEs ? 'Traducir CV Completo' : 'Translate CV') + '</div><div class="tiny muted">' + (isEs ? 'Traducción gratuita en línea o mediante IA' : 'Free online translation or AI-powered bulk translate') + '</div></div>'
     + '  </button>'
     + '  <button class="btn btn-ghost" id="menuAiChatBtn" style="width:100%; justify-content:flex-start; height:46px; font-weight:600; font-size:13px; gap:10px; padding:0 12px; border:1px solid oklch(from var(--color-text) l c h / .12); border-radius:var(--radius-md)">'
     + '    <span style="font-size:18px">💬</span>'
@@ -3146,7 +3373,6 @@ function showAiMenu() {
   };
 
   menuModal.querySelector('#menuAiTranslateBtn').onclick = function() {
-    if (!isConfigured) return;
     menuModal.remove();
     showBulkTranslateCvModal();
   };
@@ -3161,6 +3387,7 @@ function showAiMenu() {
 
 function showBulkTranslateCvModal() {
   var isEs = state.langFilter === 'es';
+  var isAiConfigured = typeof AIClient !== 'undefined' && AIClient.isConfigured();
 
   var modal = document.createElement('div');
   modal.className = 'modal-backdrop open';
@@ -3169,15 +3396,23 @@ function showBulkTranslateCvModal() {
   modal.innerHTML = '<div class="modal" style="max-width:500px; padding:var(--space-4)">'
     + '<div class="modal-header"><h3>🌐 ' + (isEs ? 'Traducción Masiva de CV' : 'Bulk Translate CV') + '</h3></div>'
     + '<div class="modal-body stack" style="gap:var(--space-3)">'
-    + '  <div class="tiny muted">' + (isEs ? 'Seleccione el idioma de destino. La IA traducirá todo su CV y creará una nueva Instancia de CV con la traducción.' : 'Select target language. AI will translate your active CV and create a new tailored CV Instance with the translation.') + '</div>'
+    + '  <div class="tiny muted">' + (isEs ? 'Seleccione el idioma de destino y el motor de traducción. Se creará una nueva Instancia de CV con la traducción.' : 'Select target language and translation engine. A new tailored CV Instance will be created with the translation.') + '</div>'
+    + '  <div>'
+    + '    <label class="tiny" style="font-weight:700">' + (isEs ? 'Motor de Traducción' : 'Translation Engine') + '</label>'
+    + '    <select id="bulkTranslateEngineSelect" class="db-select" style="width:100%; height:32px; padding:0 8px; font-weight:600; margin-top:4px">'
+    + '      <option value="free_mymemory"' + (!isAiConfigured ? ' selected' : '') + '>' + (isEs ? 'Gratis en línea: MyMemory (Sin clave API)' : 'Free Online: MyMemory (No API Key)') + '</option>'
+    + '      <option value="free_google_gtx">' + (isEs ? 'Gratis en línea: Google Translate (Sin clave API)' : 'Free Online: Google Translate (No API Key)') + '</option>'
+    + (isAiConfigured ? '      <option value="ai" selected>' + (isEs ? 'IA Configurada (Gemini / Ollama)' : 'Configured AI (Gemini / Ollama)') + '</option>' : '')
+    + '    </select>'
+    + '  </div>'
     + '  <div>'
     + '    <label class="tiny" style="font-weight:700">' + (isEs ? 'Idioma Destino' : 'Target Language') + '</label>'
     + '    <select id="targetLangSelect" class="db-select" style="width:100%; height:32px; padding:0 8px; font-weight:600; margin-top:4px">'
-    + '      <option value="es">Spanish (Español)</option>'
-    + '      <option value="en">English (Inglés)</option>'
+    + '      <option value="es"' + (!isEs ? ' selected' : '') + '>Spanish (Español)</option>'
+    + '      <option value="en"' + (isEs ? ' selected' : '') + '>English (Inglés)</option>'
     + '    </select>'
     + '  </div>'
-    + '  <div id="transStatusBox" style="display:none; text-align:center; padding:15px 0" class="tiny muted">⏳ ' + (isEs ? 'Traduciendo CV con IA... Esto puede tardar unos segundos.' : 'Translating CV with AI... This may take a few seconds.') + '</div>'
+    + '  <div id="transStatusBox" style="display:none; text-align:center; padding:15px 0" class="tiny muted">⏳ ' + (isEs ? 'Traduciendo CV... Esto puede tardar unos segundos.' : 'Translating CV... This may take a few seconds.') + '</div>'
     + '</div>'
     + '<div class="modal-footer" style="display:flex; gap:var(--space-2); margin-top:var(--space-3)">'
     + '  <button class="btn btn-primary" id="startTranslateBtn" style="flex:1">' + (isEs ? 'Iniciar Traducción & Crear Instancia' : 'Start Translation & Create Instance') + '</button>'
@@ -3190,10 +3425,20 @@ function showBulkTranslateCvModal() {
   modal.querySelector('#closeTransBtn').onclick = function() { modal.remove(); };
 
   modal.querySelector('#startTranslateBtn').onclick = function() {
+    var engine = modal.querySelector('#bulkTranslateEngineSelect').value;
     var targetLang = modal.querySelector('#targetLangSelect').value;
     var targetLangName = targetLang === 'es' ? 'Spanish' : 'English';
     var statusBox = modal.querySelector('#transStatusBox');
     var startBtn = modal.querySelector('#startTranslateBtn');
+
+    if (engine === 'free_mymemory' || engine === 'free_google_gtx') {
+      var freeSvc = engine === 'free_google_gtx' ? 'google_gtx' : 'mymemory';
+      state.freeTranslateService = freeSvc;
+      modal.remove();
+      var srcLang = targetLang === 'es' ? 'en' : 'es';
+      openFreeTranslateModal(srcLang, targetLang);
+      return;
+    }
 
     statusBox.style.display = 'block';
     startBtn.disabled = true;

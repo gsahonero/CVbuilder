@@ -316,6 +316,40 @@ function updateUITranslations() {
   var confExpBtn = el('confirmLatexExportBtnText');
   if (confExpBtn) confExpBtn.textContent = isEs ? 'Continuar y Exportar PDF' : 'Proceed & Export PDF';
 
+  // 13b. Free Online CV Translation Modal Labels
+  var ftTitle = el('freeTranslateTitleLbl');
+  if (ftTitle) ftTitle.textContent = isEs ? 'Traducción Gratuita de CV en Línea' : 'Free Online CV Translation';
+  var ftNotice = el('freeTranslateNoticeBody');
+  if (ftNotice) {
+    var tgtName = isEs ? 'Español' : 'English';
+    var ftHost = (typeof FreeTranslator !== 'undefined' && typeof state === 'object' && state)
+      ? FreeTranslator.getServiceInfo(state.freeTranslateService || 'mymemory').host
+      : 'api.mymemory.translated.net';
+    ftNotice.innerHTML = isEs
+      ? 'Cambiaste el idioma a <strong id="freeTranslateTargetLangText">' + tgtName + '</strong>. ¿Deseas traducir automáticamente el contenido de tu CV gratis?<br><br>Los campos de texto de tu CV se transmitirán por HTTPS a un servicio remoto gratuito de traducción (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) sin necesidad de clave API.'
+      : 'You switched the language to <strong id="freeTranslateTargetLangText">' + tgtName + '</strong>. Would you like to automatically translate your CV content for free?<br><br>Your CV text fields will be transmitted over HTTPS to a free remote translation service (<strong id="selectedTranslateServerText">' + ftHost + '</strong>) without requiring an API key.';
+  }
+  var ftSvcLbl = el('freeTranslateServiceLbl');
+  if (ftSvcLbl) ftSvcLbl.textContent = isEs ? 'Servicio de Traducción' : 'Translation Service';
+  var ftSvcSel = el('freeTranslateServiceSelect');
+  if (ftSvcSel && ftSvcSel.options.length >= 2) {
+    ftSvcSel.options[0].textContent = isEs ? 'MyMemory (Recomendado · Gratis)' : 'MyMemory (Recommended · Free)';
+    ftSvcSel.options[1].textContent = isEs ? 'Google Translate (Gratis)' : 'Google Translate (Free)';
+  }
+  var ftModeLbl = el('freeTranslateModeLbl');
+  if (ftModeLbl) ftModeLbl.textContent = isEs ? 'Guardar Traducción Como' : 'Save Translation As';
+  var ftModeSel = el('freeTranslateModeSelect');
+  if (ftModeSel && ftModeSel.options.length >= 2) {
+    ftModeSel.options[0].textContent = isEs ? 'Nueva Instancia Adaptada (Seguro)' : 'New Tailored Instance (Safe)';
+    ftModeSel.options[1].textContent = isEs ? 'Actualizar CV Activo Directamente' : 'Update Active CV In-Place';
+  }
+  var ftDontAsk = el('dontAskFreeTranslateLbl');
+  if (ftDontAsk) ftDontAsk.textContent = isEs ? 'No volver a preguntar durante esta sesión' : 'Don\'t ask again during this session';
+  var ftCancel = el('cancelFreeTranslateBtn');
+  if (ftCancel) ftCancel.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
+  var ftConfirm = el('confirmFreeTranslateBtnText');
+  if (ftConfirm) ftConfirm.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+
   // 12. Add Section Modal Assistant Labels
   var addSecTitle = el('addSectionModalTitle');
   if (addSecTitle) addSecTitle.textContent = isEs ? 'Asistente para Añadir Nueva Sección' : 'Add New CV Section Assistant';
