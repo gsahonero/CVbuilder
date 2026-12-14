@@ -573,7 +573,7 @@ function buildTemplateContext(format) {
     if (state.sections[key] && state.sections[key].include === false) return;
     if (activeInstance && activeInstance.visibility && activeInstance.visibility[key] === false) return;
     
-    var val = data[key];
+    var val = root[key];
     if (!val) return;
     
     var htmlSec = renderAutoSectionHtml(key, val);
@@ -681,11 +681,11 @@ function renderAutoSectionHtml(key, val) {
       var itemPath = key + '.' + g;
       if (Array.isArray(visVal[g])) {
         if (!visVal[g].length) return;
-        var gLabel = state.propertyNames[itemPath] || human(g);
+        var gLabel = getPropertyName(itemPath, human(g));
         var csv = visVal[g].map(function(x) { return typeof x === 'string' ? x : (x.name || x.label || x.language || ''); }).filter(Boolean).join(', ');
         if (csv) html += '    <li id="item-' + key + '-' + g + '"><strong>' + htmlEscape(gLabel) + ':</strong> ' + htmlEscape(csv) + '</li>\n';
       } else if (visVal[g] != null) {
-        var kLabel = state.propertyNames[itemPath] || human(g);
+        var kLabel = getPropertyName(itemPath, human(g));
         html += '    <li id="item-' + key + '-' + g + '"><strong>' + htmlEscape(kLabel) + ':</strong> ' + htmlEscape(String(visVal[g])) + '</li>\n';
       }
     });
