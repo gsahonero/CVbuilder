@@ -581,6 +581,18 @@ function updateInstanceSelector() {
   if (indicator) {
     if (activeInstance && currentInstanceName !== 'None (Master CV)') {
       indicator.classList.remove('hidden');
+      if (activeInstance.translation && activeInstance.translation.targetLang) {
+        var tr = activeInstance.translation;
+        var srcCode = String(tr.sourceLang || 'en').toUpperCase();
+        var tgtCode = String(tr.targetLang).toUpperCase();
+        indicator.textContent = '🌐 ' + srcCode + ' → ' + tgtCode;
+        indicator.title = state.langFilter === 'es'
+          ? ('Instancia traducida (' + srcCode + ' → ' + tgtCode + ')')
+          : ('Translated Instance (' + srcCode + ' → ' + tgtCode + ')');
+      } else {
+        indicator.textContent = state.langFilter === 'es' ? 'INSTANCIA ACTIVA' : 'TAILORED ACTIVE';
+        indicator.title = '';
+      }
       sel.style.borderColor = 'var(--color-primary)';
       sel.style.boxShadow = '0 0 0 1px oklch(from var(--color-primary) l c h / .15)';
     } else {

@@ -204,10 +204,71 @@ function makeInputWrapper(propPath, pathArray, masterVal, isTextarea) {
       + '</div>';
   }
   
-  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start; width: 100%;">' + inputHtml + '</div>' + overrideControls;
+  var isTranslatedInst = !!(activeInstance && currentInstanceName !== 'None (Master CV)' && activeInstance.translation && activeInstance.translation.targetLang);
+  var canAutoTranslateField = isTranslatedInst && typeof FreeTranslator !== 'undefined' && FreeTranslator.isTranslatablePath(propPath);
+  var translateBtnHtml = '';
+  if (canAutoTranslateField) {
+    var trMeta = activeInstance.translation;
+    var tgtUpper = String(trMeta.targetLang || 'es').toUpperCase();
+    var srcUpper = String(trMeta.sourceLang || 'en').toUpperCase();
+    var isEsUi = state.langFilter === 'es';
+    var trTitle = isEsUi
+      ? ('Traducir este campo (' + srcUpper + ' → ' + tgtUpper + ') gratis')
+      : ('Translate this field (' + srcUpper + ' → ' + tgtUpper + ') for free');
+    translateBtnHtml = '<button type="button" class="btn btn-xs btn-ghost field-auto-translate-btn" data-auto-translate title="' + esc(trTitle) + '" style="flex-shrink:0; height:30px; padding:0 8px; font-size:11px; font-weight:700; border:1px solid oklch(from var(--color-primary) l c h / .35); color:var(--color-primary); background:oklch(from var(--color-primary) l c h / .06); white-space:nowrap">🌐 → ' + esc(tgtUpper) + '</button>';
+  }
+
+  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start; width: 100%; gap:6px;">' + inputHtml + translateBtnHtml + '</div>' + overrideControls;
   
   var inputEl = wrapper.querySelector('input, textarea');
   var secKey = propPath.split('.')[0];
+  var leafKey = propPath.split('.').pop();
+  var translateBtn = wrapper.querySelector('[data-auto-translate]');
+  var syncTranslateBtnState = function() {
+    if (!translateBtn || !inputEl || typeof FreeTranslator === 'undefined') return;
+    var skip = FreeTranslator.shouldSkipValue(leafKey, inputEl.value, propPath);
+    translateBtn.disabled = skip;
+    translateBtn.style.opacity = skip ? '0.35' : '1';
+    translateBtn.style.cursor = skip ? 'not-allowed' : 'pointer';
+  };
+  if (translateBtn && inputEl) {
+    syncTranslateBtnState();
+    translateBtn.onclick = function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!activeInstance || !activeInstance.translation || typeof FreeTranslator === 'undefined') return;
+      var rawText = inputEl.value;
+      if (FreeTranslator.shouldSkipValue(leafKey, rawText, propPath)) return;
+      var tr = activeInstance.translation;
+      var origLabel = translateBtn.textContent;
+      translateBtn.disabled = true;
+      translateBtn.textContent = '⏳...';
+      FreeTranslator.translateText(rawText, tr.sourceLang || 'en', tr.targetLang || 'es', tr.service || 'mymemory')
+        .then(function(translated) {
+          inputEl.value = translated;
+          inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+          if (typeof setupAutoExpandInput === 'function') {
+            setupAutoExpandInput(inputEl);
+          }
+          translateBtn.textContent = origLabel;
+          syncTranslateBtnState();
+          if (typeof showToast === 'function') {
+            var isEsUi2 = state.langFilter === 'es';
+            showToast(isEsUi2 ? 'Campo traducido automáticamente.' : 'Field translated automatically.', 'success', 2000);
+          }
+        })
+        .catch(function(err) {
+          translateBtn.textContent = origLabel;
+          syncTranslateBtnState();
+          var isEsUi2 = state.langFilter === 'es';
+          if (typeof showToast === 'function') {
+            showToast((isEsUi2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''), 'error', 3500);
+          } else {
+            alert((isEsUi2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''));
+          }
+        });
+    };
+  }
   if (inputEl) {
     inputEl.setAttribute('data-path', propPath);
     var focusHandler = function() {
@@ -217,6 +278,7 @@ function makeInputWrapper(propPath, pathArray, masterVal, isTextarea) {
     inputEl.onfocus = focusHandler;
     inputEl.onclick = focusHandler;
     inputEl.oninput = function(e) {
+      syncTranslateBtnState();
       var val = e.target.value;
       if (typeof state !== 'undefined') state.activeSection = secKey;
       if (activeInstance && currentInstanceName !== 'None (Master CV)') {

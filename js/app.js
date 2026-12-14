@@ -1552,8 +1552,10 @@ function cancelFreeTranslateModal() {
   closeModal('freeTranslateModal');
 }
 
-function applyTranslatedCvResult(result, targetLang, mode, customInstanceName) {
+function applyTranslatedCvResult(result, targetLang, mode, customInstanceName, sourceLang, service) {
   var isEs = state.langFilter === 'es';
+  var resolvedSource = sourceLang || (targetLang === 'es' ? 'en' : 'es');
+  var resolvedService = service || (state && state.freeTranslateService) || 'mymemory';
 
   if (mode === 'inplace') {
     if (activeInstance) {
@@ -1561,12 +1563,18 @@ function applyTranslatedCvResult(result, targetLang, mode, customInstanceName) {
       Object.assign(activeInstance.overwrites, result.overwrites);
       activeInstance.sections = result.sections;
       activeInstance.propertyNames = result.propertyNames;
+      activeInstance.translation = {
+        sourceLang: resolvedSource,
+        targetLang: targetLang,
+        service: resolvedService
+      };
     } else {
       applyOverwrites(data, result.overwrites);
     }
     state.sections = result.sections;
     state.propertyNames = result.propertyNames;
     saveCurrentDatabase();
+    updateInstanceSelector();
     renderAll();
     showToast(
       isEs
@@ -1603,7 +1611,12 @@ function applyTranslatedCvResult(result, targetLang, mode, customInstanceName) {
     overwrites: result.overwrites,
     visibility: inheritedVis,
     propertyNames: result.propertyNames || {},
-    sections: result.sections || JSON.parse(JSON.stringify(state.sections))
+    sections: result.sections || JSON.parse(JSON.stringify(state.sections)),
+    translation: {
+      sourceLang: resolvedSource,
+      targetLang: targetLang,
+      service: resolvedService
+    }
   };
 
   loadInstance(instanceName);
@@ -1687,7 +1700,7 @@ async function executeFreeTranslate() {
 
     freeTranslateAbortController = null;
     closeModal('freeTranslateModal');
-    applyTranslatedCvResult(result, targetLang, mode, customInstName);
+    applyTranslatedCvResult(result, targetLang, mode, customInstName, sourceLang, service);
   } catch (err) {
     freeTranslateAbortController = null;
     if (err && (err.message === 'ABORTED' || err.name === 'AbortError')) {
@@ -3898,7 +3911,12 @@ function showBulkTranslateCvModal() {
         overwrites: overwritesMap,
         visibility: {},
         propertyNames: {},
-        sections: JSON.parse(JSON.stringify(state.sections))
+        sections: JSON.parse(JSON.stringify(state.sections)),
+        translation: {
+          sourceLang: targetLang === 'es' ? 'en' : 'es',
+          targetLang: targetLang,
+          service: (state && state.freeTranslateService) || 'mymemory'
+        }
       };
 
       loadInstance(instanceName);

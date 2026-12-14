@@ -98,6 +98,17 @@ var FreeTranslator = (function() {
     return SERVICES[serviceId] || SERVICES.mymemory;
   }
 
+  function isTranslatablePath(path) {
+    if (!path || typeof path !== 'string') return false;
+    var parts = path.split('.');
+    var topKey = parts[0].toLowerCase();
+    var leafKey = parts[parts.length - 1].toLowerCase();
+    if (SKIP_KEYS[topKey] || NON_SECTION_TOP_KEYS[topKey] || topKey.indexOf('_') === 0) return false;
+    if (topKey === 'skills') return false;
+    if (SKIP_KEYS[leafKey] || leafKey.indexOf('_') === 0) return false;
+    return true;
+  }
+
   function shouldSkipValue(key, val, path) {
     if (typeof val !== 'string') return true;
     var trimmed = val.trim();
@@ -726,6 +737,7 @@ var FreeTranslator = (function() {
   return {
     SERVICES: SERVICES,
     getServiceInfo: getServiceInfo,
+    isTranslatablePath: isTranslatablePath,
     shouldSkipValue: shouldSkipValue,
     splitIntoChunks: splitIntoChunks,
     deriveItemLabel: deriveItemLabel,
