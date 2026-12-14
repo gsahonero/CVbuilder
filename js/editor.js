@@ -43,41 +43,131 @@ function updateFieldAiIcon(inputEl) {
   if (!inputEl) return;
   if (inputEl.type === 'checkbox' || inputEl.type === 'file' || inputEl.type === 'radio') return;
   if (inputEl.id === 'aiCustomPromptInput' || inputEl.id === 'aiChatInput' || (inputEl.closest && (inputEl.closest('.ai-field-tooltip') || inputEl.closest('#aiChatWidget') || inputEl.closest('.modal')))) return;
+  if (inputEl.hasAttribute('data-propname')) return;
   var container = inputEl.parentElement;
   if (!container) return;
 
   var wordCount = countWords(inputEl.value);
-  var btn = container.querySelector('.ai-field-btn');
+  var showAi = wordCount > 10;
 
-  if (wordCount > 10) {
-    if (getComputedStyle(container).position === 'static') {
-      container.style.position = 'relative';
-    }
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.className = 'ai-field-btn';
-      btn.type = 'button';
-      btn.title = 'AI Assistance & One-Click Suggestions (>10 words)';
-      btn.style.cssText = 'position:absolute; bottom:6px; left:60px; opacity:0.35; transition:all 0.2s ease; cursor:pointer; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:700; background:oklch(from var(--color-primary) l c h / .15); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .3); z-index:10; font-family:inherit; display:flex; align-items:center; gap:3px;';
-      btn.innerHTML = '✨ AI';
+  var propPath = inputEl.getAttribute('data-path') || '';
+  var leafKey = propPath ? propPath.split('.').pop() : '';
+  var isTranslatedInst = !!(typeof activeInstance !== 'undefined' && activeInstance && currentInstanceName !== 'None (Master CV)' && activeInstance.translation && activeInstance.translation.targetLang);
+  var showTranslate = isTranslatedInst
+    && !!propPath
+    && typeof FreeTranslator !== 'undefined'
+    && FreeTranslator.isTranslatablePath(propPath)
+    && !FreeTranslator.shouldSkipValue(leafKey, inputEl.value, propPath);
 
-      btn.onmouseenter = function() { btn.style.opacity = '1'; btn.style.transform = 'scale(1.05)'; };
-      btn.onmouseleave = function() { btn.style.opacity = '0.35'; btn.style.transform = 'scale(1)'; };
+  var overlay = container.querySelector('.field-overlay-actions');
+  if (!showAi && !showTranslate) {
+    if (overlay) overlay.style.display = 'none';
+    return;
+  }
 
-      btn.onclick = function(e) {
+  if (getComputedStyle(container).position === 'static') {
+    container.style.position = 'relative';
+  }
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.className = 'field-overlay-actions';
+    overlay.style.cssText = 'position:absolute; bottom:6px; right:8px; display:flex; align-items:center; gap:4px; z-index:10;';
+    container.appendChild(overlay);
+  } else {
+    overlay.style.display = 'flex';
+  }
+
+  // 1. AI button (>10 words)
+  var aiBtn = overlay.querySelector('.ai-field-btn');
+  if (showAi) {
+    if (!aiBtn) {
+      aiBtn = document.createElement('button');
+      aiBtn.className = 'ai-field-btn';
+      aiBtn.type = 'button';
+      aiBtn.title = 'AI Assistance & One-Click Suggestions (>10 words)';
+      aiBtn.style.cssText = 'opacity:0.45; transition:all 0.2s ease; cursor:pointer; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:700; background:oklch(from var(--color-primary) l c h / .15); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .35); font-family:inherit; display:flex; align-items:center; gap:3px; backdrop-filter:blur(4px);';
+      aiBtn.innerHTML = '✨ AI';
+      aiBtn.onmouseenter = function() { aiBtn.style.opacity = '1'; aiBtn.style.transform = 'scale(1.05)'; };
+      aiBtn.onmouseleave = function() { aiBtn.style.opacity = '0.45'; aiBtn.style.transform = 'scale(1)'; };
+      aiBtn.onclick = function(e) {
         e.stopPropagation();
         e.preventDefault();
         if (typeof showAiFieldSuggestionsModal === 'function') {
           showAiFieldSuggestionsModal(inputEl);
         }
       };
-
-      container.appendChild(btn);
+      overlay.appendChild(aiBtn);
     } else {
-      btn.style.display = 'flex';
+      aiBtn.style.display = 'flex';
     }
-  } else {
-    if (btn) btn.style.display = 'none';
+  } else if (aiBtn) {
+    aiBtn.style.display = 'none';
+  }
+
+  // 2. Translate button (shown on non-metadata content fields in a translated instance)
+  var trBtn = overlay.querySelector('.field-translate-btn');
+  if (showTranslate) {
+    var trMeta = activeInstance.translation;
+    var tgtUpper = String(trMeta.targetLang || 'es').toUpperCase();
+    var srcUpper = String(trMeta.sourceLang || 'en').toUpperCase();
+    var isEsUi = typeof state !== 'undefined' && state.langFilter === 'es';
+    var trTitle = isEsUi
+      ? ('Traducir este campo (' + srcUpper + ' → ' + tgtUpper + ') gratis')
+      : ('Translate this field (' + srcUpper + ' → ' + tgtUpper + ') for free');
+    if (!trBtn) {
+      trBtn = document.createElement('button');
+      trBtn.className = 'field-translate-btn';
+      trBtn.type = 'button';
+      trBtn.style.cssText = 'opacity:0.55; transition:all 0.2s ease; cursor:pointer; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:700; background:oklch(from var(--color-primary) l c h / .15); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .35); font-family:inherit; display:flex; align-items:center; gap:3px; backdrop-filter:blur(4px);';
+      trBtn.onmouseenter = function() { trBtn.style.opacity = '1'; trBtn.style.transform = 'scale(1.05)'; };
+      trBtn.onmouseleave = function() { trBtn.style.opacity = '0.55'; trBtn.style.transform = 'scale(1)'; };
+      trBtn.onclick = function(e) {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!activeInstance || !activeInstance.translation || typeof FreeTranslator === 'undefined') return;
+        var rawText = inputEl.value;
+        if (FreeTranslator.shouldSkipValue(leafKey, rawText, propPath)) return;
+        var tr = activeInstance.translation;
+        var origLabel = trBtn.textContent;
+        trBtn.disabled = true;
+        trBtn.style.opacity = '1';
+        trBtn.textContent = '⏳...';
+        FreeTranslator.translateText(rawText, tr.sourceLang || 'en', tr.targetLang || 'es', tr.service || 'mymemory')
+          .then(function(translated) {
+            inputEl.value = translated;
+            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            if (typeof setupAutoExpandInput === 'function') {
+              setupAutoExpandInput(inputEl);
+            }
+            trBtn.disabled = false;
+            trBtn.textContent = origLabel;
+            trBtn.style.opacity = '0.55';
+            updateFieldAiIcon(inputEl);
+            if (typeof showToast === 'function') {
+              var isEs2 = state.langFilter === 'es';
+              showToast(isEs2 ? 'Campo traducido automáticamente.' : 'Field translated automatically.', 'success', 2000);
+            }
+          })
+          .catch(function(err) {
+            trBtn.disabled = false;
+            trBtn.textContent = origLabel;
+            trBtn.style.opacity = '0.55';
+            var isEs2 = state.langFilter === 'es';
+            if (typeof showToast === 'function') {
+              showToast((isEs2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''), 'error', 3500);
+            } else {
+              alert((isEs2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''));
+            }
+          });
+      };
+      overlay.appendChild(trBtn);
+    } else {
+      trBtn.style.display = 'flex';
+    }
+    trBtn.title = trTitle;
+    if (!trBtn.disabled) trBtn.textContent = '🌐 ' + tgtUpper;
+  } else if (trBtn) {
+    trBtn.style.display = 'none';
   }
 }
 
@@ -204,73 +294,13 @@ function makeInputWrapper(propPath, pathArray, masterVal, isTextarea) {
       + '</div>';
   }
   
-  var isTranslatedInst = !!(activeInstance && currentInstanceName !== 'None (Master CV)' && activeInstance.translation && activeInstance.translation.targetLang);
-  var canAutoTranslateField = isTranslatedInst && typeof FreeTranslator !== 'undefined' && FreeTranslator.isTranslatablePath(propPath);
-  var translateBtnHtml = '';
-  if (canAutoTranslateField) {
-    var trMeta = activeInstance.translation;
-    var tgtUpper = String(trMeta.targetLang || 'es').toUpperCase();
-    var srcUpper = String(trMeta.sourceLang || 'en').toUpperCase();
-    var isEsUi = state.langFilter === 'es';
-    var trTitle = isEsUi
-      ? ('Traducir este campo (' + srcUpper + ' → ' + tgtUpper + ') gratis')
-      : ('Translate this field (' + srcUpper + ' → ' + tgtUpper + ') for free');
-    translateBtnHtml = '<button type="button" class="btn btn-xs btn-ghost field-auto-translate-btn" data-auto-translate title="' + esc(trTitle) + '" style="flex-shrink:0; height:30px; padding:0 8px; font-size:11px; font-weight:700; border:1px solid oklch(from var(--color-primary) l c h / .35); color:var(--color-primary); background:oklch(from var(--color-primary) l c h / .06); white-space:nowrap">🌐 → ' + esc(tgtUpper) + '</button>';
-  }
-
-  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start; width: 100%; gap:6px;">' + inputHtml + translateBtnHtml + '</div>' + overrideControls;
+  wrapper.innerHTML = '<div class="kv" style="align-items: flex-start; width: 100%;">' + inputHtml + '</div>' + overrideControls;
   
   var inputEl = wrapper.querySelector('input, textarea');
   var secKey = propPath.split('.')[0];
-  var leafKey = propPath.split('.').pop();
-  var translateBtn = wrapper.querySelector('[data-auto-translate]');
-  var syncTranslateBtnState = function() {
-    if (!translateBtn || !inputEl || typeof FreeTranslator === 'undefined') return;
-    var skip = FreeTranslator.shouldSkipValue(leafKey, inputEl.value, propPath);
-    translateBtn.disabled = skip;
-    translateBtn.style.opacity = skip ? '0.35' : '1';
-    translateBtn.style.cursor = skip ? 'not-allowed' : 'pointer';
-  };
-  if (translateBtn && inputEl) {
-    syncTranslateBtnState();
-    translateBtn.onclick = function(ev) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (!activeInstance || !activeInstance.translation || typeof FreeTranslator === 'undefined') return;
-      var rawText = inputEl.value;
-      if (FreeTranslator.shouldSkipValue(leafKey, rawText, propPath)) return;
-      var tr = activeInstance.translation;
-      var origLabel = translateBtn.textContent;
-      translateBtn.disabled = true;
-      translateBtn.textContent = '⏳...';
-      FreeTranslator.translateText(rawText, tr.sourceLang || 'en', tr.targetLang || 'es', tr.service || 'mymemory')
-        .then(function(translated) {
-          inputEl.value = translated;
-          inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-          if (typeof setupAutoExpandInput === 'function') {
-            setupAutoExpandInput(inputEl);
-          }
-          translateBtn.textContent = origLabel;
-          syncTranslateBtnState();
-          if (typeof showToast === 'function') {
-            var isEsUi2 = state.langFilter === 'es';
-            showToast(isEsUi2 ? 'Campo traducido automáticamente.' : 'Field translated automatically.', 'success', 2000);
-          }
-        })
-        .catch(function(err) {
-          translateBtn.textContent = origLabel;
-          syncTranslateBtnState();
-          var isEsUi2 = state.langFilter === 'es';
-          if (typeof showToast === 'function') {
-            showToast((isEsUi2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''), 'error', 3500);
-          } else {
-            alert((isEsUi2 ? 'Error al traducir: ' : 'Translation error: ') + (err ? err.message : ''));
-          }
-        });
-    };
-  }
   if (inputEl) {
     inputEl.setAttribute('data-path', propPath);
+    updateFieldAiIcon(inputEl);
     var focusHandler = function() {
       if (typeof state !== 'undefined') state.activeSection = secKey;
       focusHtmlPreviewItem(propPath);
@@ -278,7 +308,7 @@ function makeInputWrapper(propPath, pathArray, masterVal, isTextarea) {
     inputEl.onfocus = focusHandler;
     inputEl.onclick = focusHandler;
     inputEl.oninput = function(e) {
-      syncTranslateBtnState();
+      updateFieldAiIcon(inputEl);
       var val = e.target.value;
       if (typeof state !== 'undefined') state.activeSection = secKey;
       if (activeInstance && currentInstanceName !== 'None (Master CV)') {
