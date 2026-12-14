@@ -52,7 +52,10 @@ function updateFieldAiIcon(inputEl) {
 
   var propPath = inputEl.getAttribute('data-path') || '';
   var leafKey = propPath ? propPath.split('.').pop() : '';
-  var isTranslatedInst = !!(typeof activeInstance !== 'undefined' && activeInstance && currentInstanceName !== 'None (Master CV)' && activeInstance.translation && activeInstance.translation.targetLang);
+  var activeTr = (typeof activeInstance !== 'undefined' && activeInstance && currentInstanceName !== 'None (Master CV)')
+    ? (typeof getInstanceTranslation === 'function' ? getInstanceTranslation(activeInstance, currentInstanceName) : activeInstance.translation)
+    : null;
+  var isTranslatedInst = !!(activeTr && activeTr.targetLang);
   var showTranslate = isTranslatedInst
     && !!propPath
     && typeof FreeTranslator !== 'undefined'
@@ -107,7 +110,7 @@ function updateFieldAiIcon(inputEl) {
   // 2. Translate button (shown on non-metadata content fields in a translated instance)
   var trBtn = overlay.querySelector('.field-translate-btn');
   if (showTranslate) {
-    var trMeta = activeInstance.translation;
+    var trMeta = activeTr;
     var tgtUpper = String(trMeta.targetLang || 'es').toUpperCase();
     var srcUpper = String(trMeta.sourceLang || 'en').toUpperCase();
     var isEsUi = typeof state !== 'undefined' && state.langFilter === 'es';
@@ -124,10 +127,10 @@ function updateFieldAiIcon(inputEl) {
       trBtn.onclick = function(e) {
         e.stopPropagation();
         e.preventDefault();
-        if (!activeInstance || !activeInstance.translation || typeof FreeTranslator === 'undefined') return;
+        var tr = (typeof getInstanceTranslation === 'function') ? getInstanceTranslation(activeInstance, currentInstanceName) : (activeInstance && activeInstance.translation);
+        if (!tr || typeof FreeTranslator === 'undefined') return;
         var rawText = inputEl.value;
         if (FreeTranslator.shouldSkipValue(leafKey, rawText, propPath)) return;
-        var tr = activeInstance.translation;
         var origLabel = trBtn.textContent;
         trBtn.disabled = true;
         trBtn.style.opacity = '1';
@@ -911,12 +914,12 @@ function renderEditor(){
       ? overrideCount + ' ' + (overrideCount === 1 ? 'campo adaptado' : 'campos adaptados')
       : overrideCount + ' ' + (overrideCount === 1 ? 'tailored field' : 'tailored fields');
 
-    var isTranslated = !!(activeInstance.translation && activeInstance.translation.targetLang);
+    var bannerTr = (typeof getInstanceTranslation === 'function') ? getInstanceTranslation(activeInstance, currentInstanceName) : activeInstance.translation;
+    var isTranslated = !!(bannerTr && bannerTr.targetLang);
     var trBadge = '';
     if (isTranslated) {
-      var tr = activeInstance.translation;
-      var srcC = String(tr.sourceLang || 'en').toUpperCase();
-      var tgtC = String(tr.targetLang).toUpperCase();
+      var srcC = String(bannerTr.sourceLang || 'en').toUpperCase();
+      var tgtC = String(bannerTr.targetLang).toUpperCase();
       trBadge = '<span class="pill" style="font-size:10px; font-weight:700; padding:2px 7px; background:oklch(from var(--color-primary) l c h / .18); color:var(--color-primary); border:1px solid oklch(from var(--color-primary) l c h / .35)">🌐 ' + esc(srcC) + ' → ' + esc(tgtC) + '</span>';
     }
     var roleBadge = (activeInstance.targetRole && activeInstance.targetRole.trim())

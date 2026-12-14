@@ -411,6 +411,29 @@ function createNewInstancePrompt(defaultName) {
   return null;
 }
 
+function getInstanceTranslation(inst, instName) {
+  if (!inst) return null;
+  if (inst.translation && inst.translation.targetLang) return inst.translation;
+  var name = String(instName || '');
+  var m = name.match(/\b(?:Translated|Traducid[oa])\s*\(([^)]+)\)/i);
+  if (!m) return null;
+  var raw = m[1].trim().toLowerCase();
+  var tgt = null;
+  if (raw.indexOf('espa') !== -1 || raw.indexOf('span') !== -1 || raw === 'es') tgt = 'es';
+  else if (raw.indexOf('engl') !== -1 || raw.indexOf('ingl') !== -1 || raw === 'en') tgt = 'en';
+  else if (raw.indexOf('fran') !== -1 || raw.indexOf('fren') !== -1 || raw === 'fr') tgt = 'fr';
+  else if (raw.indexOf('deut') !== -1 || raw.indexOf('germ') !== -1 || raw.indexOf('alem') !== -1 || raw === 'de') tgt = 'de';
+  else if (raw.indexOf('port') !== -1 || raw === 'pt') tgt = 'pt';
+  else if (raw.indexOf('ital') !== -1 || raw === 'it') tgt = 'it';
+  if (!tgt) return null;
+  inst.translation = {
+    sourceLang: tgt === 'es' ? 'en' : 'es',
+    targetLang: tgt,
+    service: (typeof state !== 'undefined' && state && state.freeTranslateService) || 'mymemory'
+  };
+  return inst.translation;
+}
+
 function loadInstance(name) {
   if (!name || name === 'None (Master CV)') {
     activeInstance = null;
@@ -451,10 +474,11 @@ function loadInstance(name) {
       state.sections = baseSecs;
     }
     // Automatically sync UI language when switching to an EN/ES translated instance
-    if (inst.translation && (inst.translation.targetLang === 'en' || inst.translation.targetLang === 'es')) {
-      state.langFilter = inst.translation.targetLang;
+    var instTr = getInstanceTranslation(inst, name);
+    if (instTr && (instTr.targetLang === 'en' || instTr.targetLang === 'es')) {
+      state.langFilter = instTr.targetLang;
       var langSel = el('langFilterSelect');
-      if (langSel) langSel.value = inst.translation.targetLang;
+      if (langSel) langSel.value = instTr.targetLang;
       if (typeof updateUITranslations === 'function') updateUITranslations();
     }
     updateInstanceSelector();
@@ -603,10 +627,10 @@ function updateInstanceSelector() {
   if (indicator) {
     if (activeInstance && currentInstanceName !== 'None (Master CV)') {
       indicator.classList.remove('hidden');
-      if (activeInstance.translation && activeInstance.translation.targetLang) {
-        var tr = activeInstance.translation;
-        var srcCode = String(tr.sourceLang || 'en').toUpperCase();
-        var tgtCode = String(tr.targetLang).toUpperCase();
+      var activeTr = getInstanceTranslation(activeInstance, currentInstanceName);
+      if (activeTr && activeTr.targetLang) {
+        var srcCode = String(activeTr.sourceLang || 'en').toUpperCase();
+        var tgtCode = String(activeTr.targetLang).toUpperCase();
         indicator.textContent = '🌐 ' + srcCode + ' → ' + tgtCode;
         indicator.title = state.langFilter === 'es'
           ? ('Instancia traducida (' + srcCode + ' → ' + tgtCode + ')')
