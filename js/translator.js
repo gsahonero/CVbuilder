@@ -427,6 +427,44 @@ var FreeTranslator = (function() {
   }
 
   /**
+   * Returns only the propertyNames keys that are actually rendered as labels
+   * in the compiled CV output (mirrors compiler.js renderAutoSectionHtml / renderAutoSectionLatex):
+   * - Array sections NEVER render propertyNames (their keys are editor form mechanics only).
+   * - Non-basics Object sections (e.g. skills or custom key-value sections) render ONLY
+   *   direct 2-segment child keys (secKey.childKey) that have visible, non-empty content.
+   */
+  function getRenderedPropKeysForSection(secKey, node, propNamesIn, visCtx) {
+    if (!propNamesIn || !node || typeof node !== 'object' || Array.isArray(node)) return [];
+    if (secKey.toLowerCase() === 'basics') return [];
+
+    var result = [];
+    var directKeys = Object.keys(node);
+    for (var i = 0; i < directKeys.length; i++) {
+      var g = directKeys[i];
+      var lg = g.toLowerCase();
+      if (SKIP_KEYS[lg] || g.indexOf('_') === 0) continue;
+
+      var fullPath = secKey + '.' + g;
+      if (!isNodeVisible(fullPath, visCtx, null, secKey, null)) continue;
+
+      // Ensure the group actually has visible content rendered in the CV
+      var val = node[g];
+      if (val === null || val === undefined || val === '') continue;
+      if (Array.isArray(val)) {
+        var hasAnyVisible = val.some(function(elItem, idx) {
+          return isNodeVisible(fullPath + '.' + idx, visCtx, elItem, secKey, idx);
+        });
+        if (!hasAnyVisible) continue;
+      }
+
+      if (typeof propNamesIn[fullPath] === 'string' && propNamesIn[fullPath].trim().length > 0) {
+        result.push(fullPath);
+      }
+    }
+    return result;
+  }
+
+  /**
    * Dynamically inspects a CV object and builds a generalized tree of
    * currently displayed/visible translatable sections and their child elements.
    * Zero hardcoded section names.
@@ -464,13 +502,8 @@ var FreeTranslator = (function() {
 
       var items = [];
 
-      // Custom propertyNames belonging to this section (e.g. "skills.programming") — only if visible
-      var secPropKeys = Object.keys(propNamesIn).filter(function(pk) {
-        return (pk === secKey || pk.indexOf(secKey + '.') === 0)
-          && typeof propNamesIn[pk] === 'string'
-          && propNamesIn[pk].trim().length > 0
-          && isNodeVisible(pk, visCtx, null, secKey, null);
-      });
+      // Only include propertyNames that are actually rendered as labels in the compiled CV
+      var secPropKeys = getRenderedPropKeysForSection(secKey, node, propNamesIn, visCtx);
 
       if (Array.isArray(node)) {
         for (var idx = 0; idx < node.length; idx++) {
@@ -516,14 +549,17 @@ var FreeTranslator = (function() {
         });
       }
 
-      // Include custom propertyNames as sub-items if present
+      // Include rendered propertyNames as sub-items if present
       for (var p = 0; p < secPropKeys.length; p++) {
         var pKey = secPropKeys[p];
+        var pKeyFmt = formatKeyLabel(pKey.split('.').pop());
+        var pVal = propNamesIn[pKey].trim();
+        var pLabel = (pKeyFmt.toLowerCase() === pVal.toLowerCase()) ? pVal : (pKeyFmt + ': ' + pVal);
         items.push({
           id: '__prop__:' + pKey,
           kind: 'prop',
           propKey: pKey,
-          label: formatKeyLabel(pKey.split('.').pop()) + ': ' + propNamesIn[pKey],
+          label: pLabel,
           fields: []
         });
       }
@@ -598,10 +634,18 @@ var FreeTranslator = (function() {
       return !isPathExcluded(f.path, excludedPaths);
     });
 
-    // Build set of sections that actually have visible content
+    // Build set of sections and rendered prop keys that actually have visible content
     var visibleTree = inspectTranslatableTree(cvData, sectionsIn, propNamesIn, visibilityCtx);
     var visibleSecMap = {};
-    visibleTree.forEach(function(s) { visibleSecMap[s.key] = true; });
+    var renderedPropKeyMap = {};
+    visibleTree.forEach(function(s) {
+      visibleSecMap[s.key] = true;
+      s.items.forEach(function(it) {
+        if (it.kind === 'prop' && it.propKey) {
+          renderedPropKeyMap[it.propKey] = true;
+        }
+      });
+    });
 
     // Collect section titles to translate (only for visible sections with content)
     var sectionTasks = [];
@@ -615,13 +659,11 @@ var FreeTranslator = (function() {
       }
     });
 
-    // Collect custom property names (e.g. skill group labels) to translate (only if visible)
+    // Collect ONLY rendered propertyNames (e.g. visible key-value group labels like skills.programming)
     var propTasks = [];
-    Object.keys(propNamesIn).forEach(function(pKey) {
+    Object.keys(renderedPropKeyMap).forEach(function(pKey) {
       if (excludedPropKeys && excludedPropKeys[pKey]) return;
       if (isPathExcluded(pKey, excludedPaths)) return;
-      var secKey = pKey.split('.')[0];
-      if (!isNodeVisible(pKey, visibilityCtx, null, secKey, null)) return;
       var val = propNamesIn[pKey];
       if (typeof val === 'string' && val.trim()) {
         propTasks.push({ key: pKey, value: val });
