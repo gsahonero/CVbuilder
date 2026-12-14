@@ -260,11 +260,53 @@ var FreeTranslator = (function() {
     return singleResult;
   }
 
+  function formatKeyLabel(key) {
+    return String(key || '')
+      .replace(/_/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+  }
+
   /**
-   * Collects all translatable { path, value } entries from a CV data object.
-   * Respects activeInstance overwrites if passed as resolvedData.
+   * Dynamically derives a concise, human-readable label for any CV item object
+   * without hardcoding section schemas.
    */
-  function collectTranslatableFields(cvObj) {
+  function deriveItemLabel(item, index) {
+    if (typeof item === 'string') {
+      var s = item.trim();
+      return s.length > 65 ? (s.slice(0, 62) + '...') : s;
+    }
+    if (!item || typeof item !== 'object') {
+      return '#' + (index + 1);
+    }
+
+    var parts = [];
+    var keys = Object.keys(item);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var lk = k.toLowerCase();
+      if (SKIP_KEYS[lk] || DATE_KEYS[lk] || lk.indexOf('_') === 0) continue;
+      var v = item[k];
+      if (typeof v !== 'string') continue;
+      var trimmed = v.trim();
+      if (!trimmed) continue;
+      if (/^https?:\/\//i.test(trimmed) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) continue;
+      // Skip very long paragraphs as secondary labels if we already have a primary label
+      if (parts.length > 0 && trimmed.length > 70) continue;
+      var firstLine = trimmed.split(/\r?\n/)[0].trim();
+      parts.push(firstLine);
+      if (parts.length >= 2) break;
+    }
+
+    if (!parts.length) return '#' + (index + 1);
+    var combined = parts.join(' — ');
+    return combined.length > 72 ? (combined.slice(0, 69) + '...') : combined;
+  }
+
+  /**
+   * Collects all translatable { path, value } entries from a CV data object or subtree.
+   */
+  function collectTranslatableFields(cvObj, basePath, baseKey) {
     var fields = [];
 
     function walk(node, path, keyName) {
@@ -286,8 +328,138 @@ var FreeTranslator = (function() {
       }
     }
 
-    walk(cvObj, '', '');
+    walk(cvObj, basePath || '', baseKey || '');
     return fields;
+  }
+
+  /**
+   * Dynamically inspects a CV object and builds a generalized tree of
+   * translatable sections and their child elements (array items or object fields).
+   * Zero hardcoded section names.
+   */
+  function inspectTranslatableTree(cvData, sectionsIn, propNamesIn) {
+    cvData = cvData || {};
+    sectionsIn = sectionsIn || {};
+    propNamesIn = propNamesIn || {};
+
+    var tree = [];
+    var seenKeys = {};
+
+    // Respect section order if sectionsIn defines it, then append any remaining keys in cvData
+    var orderedKeys = Object.keys(sectionsIn).concat(Object.keys(cvData));
+
+    for (var i = 0; i < orderedKeys.length; i++) {
+      var secKey = orderedKeys[i];
+      if (seenKeys[secKey]) continue;
+      seenKeys[secKey] = true;
+
+      var lowerSec = secKey.toLowerCase();
+      if (SKIP_KEYS[lowerSec] || secKey.indexOf('_') === 0) continue;
+
+      var secMeta = sectionsIn[secKey];
+      if (secMeta && secMeta.include === false) continue;
+
+      var node = cvData[secKey];
+      var secTitleVal = (secMeta && typeof secMeta.title === 'string' && secMeta.title.trim())
+        ? secMeta.title.trim()
+        : '';
+      var displayTitle = secTitleVal || formatKeyLabel(secKey);
+
+      var items = [];
+
+      // Custom propertyNames belonging to this section (e.g. "skills.programming")
+      var secPropKeys = Object.keys(propNamesIn).filter(function(pk) {
+        return (pk === secKey || pk.indexOf(secKey + '.') === 0)
+          && typeof propNamesIn[pk] === 'string'
+          && propNamesIn[pk].trim().length > 0;
+      });
+
+      if (Array.isArray(node)) {
+        for (var idx = 0; idx < node.length; idx++) {
+          var elItem = node[idx];
+          if (elItem && typeof elItem === 'object' && elItem.selected === false) continue;
+          var itemPath = secKey + '.' + idx;
+          var itemFields = collectTranslatableFields(elItem, itemPath, secKey);
+          if (itemFields.length > 0) {
+            items.push({
+              id: itemPath,
+              kind: 'item',
+              label: deriveItemLabel(elItem, idx),
+              fields: itemFields
+            });
+          }
+        }
+      } else if (node && typeof node === 'object') {
+        var subKeys = Object.keys(node);
+        for (var sk = 0; sk < subKeys.length; sk++) {
+          var subKey = subKeys[sk];
+          if (SKIP_KEYS[subKey.toLowerCase()] || subKey.indexOf('_') === 0) continue;
+          var subPath = secKey + '.' + subKey;
+          var subFields = collectTranslatableFields(node[subKey], subPath, subKey);
+          if (subFields.length > 0) {
+            var previewVal = typeof node[subKey] === 'string' ? node[subKey].trim().split(/\r?\n/)[0] : '';
+            var shortPrev = previewVal.length > 48 ? (previewVal.slice(0, 45) + '...') : previewVal;
+            items.push({
+              id: subPath,
+              kind: 'field',
+              label: formatKeyLabel(subKey) + (shortPrev ? ': ' + shortPrev : ''),
+              fields: subFields
+            });
+          }
+        }
+      } else if (typeof node === 'string' && !shouldSkipValue(secKey, node, secKey)) {
+        var strPrev = node.trim().split(/\r?\n/)[0];
+        items.push({
+          id: secKey,
+          kind: 'field',
+          label: strPrev.length > 65 ? (strPrev.slice(0, 62) + '...') : strPrev,
+          fields: [{ path: secKey, value: node }]
+        });
+      }
+
+      // Include custom propertyNames as sub-items if present
+      for (var p = 0; p < secPropKeys.length; p++) {
+        var pKey = secPropKeys[p];
+        items.push({
+          id: '__prop__:' + pKey,
+          kind: 'prop',
+          propKey: pKey,
+          label: formatKeyLabel(pKey.split('.').pop()) + ': ' + propNamesIn[pKey],
+          fields: []
+        });
+      }
+
+      var totalFieldCount = items.reduce(function(sum, it) {
+        return sum + (it.kind === 'prop' ? 1 : it.fields.length);
+      }, 0) + (secTitleVal ? 1 : 0);
+
+      if (totalFieldCount > 0) {
+        tree.push({
+          key: secKey,
+          title: displayTitle,
+          hasSectionTitle: !!secTitleVal,
+          sectionTitleValue: secTitleVal,
+          type: Array.isArray(node) ? 'array' : 'object',
+          items: items,
+          totalFields: totalFieldCount
+        });
+      }
+    }
+
+    return tree;
+  }
+
+  function isPathExcluded(path, excludedPaths) {
+    if (!excludedPaths) return false;
+    if (excludedPaths[path]) return true;
+    // Check prefix match (e.g. excluding "publications" or "publications.0" skips "publications.0.title")
+    var parts = path.split('.');
+    var prefix = '';
+    for (var i = 0; i < parts.length - 1; i++) {
+      prefix = prefix ? (prefix + '.' + parts[i]) : parts[i];
+      if (excludedPaths[prefix]) return true;
+    }
+    return false;
   }
 
   /**
@@ -296,6 +468,9 @@ var FreeTranslator = (function() {
    *   - cvData: resolved CV data object (without instances/templates)
    *   - sections: state.sections object (optional)
    *   - propertyNames: state.propertyNames / activeInstance.propertyNames (optional)
+   *   - excludedPaths: { [path]: true } map of section/item/field paths to skip (optional)
+   *   - excludedSectionTitles: { [secKey]: true } map of section headings to skip (optional)
+   *   - excludedPropKeys: { [propKey]: true } map of propertyNames keys to skip (optional)
    *   - sourceLang: 'en' | 'es' | 'auto'
    *   - targetLang: 'es' | 'en'
    *   - service: 'mymemory' | 'google_gtx'
@@ -307,18 +482,25 @@ var FreeTranslator = (function() {
     var cvData = options.cvData || {};
     var sectionsIn = options.sections || {};
     var propNamesIn = options.propertyNames || {};
+    var excludedPaths = options.excludedPaths || null;
+    var excludedSectionTitles = options.excludedSectionTitles || null;
+    var excludedPropKeys = options.excludedPropKeys || null;
     var sourceLang = options.sourceLang || (options.targetLang === 'es' ? 'en' : 'es');
     var targetLang = options.targetLang || 'es';
     var service = options.service || 'mymemory';
     var onProgress = typeof options.onProgress === 'function' ? options.onProgress : function() {};
     var signal = options.signal;
 
-    var fields = collectTranslatableFields(cvData);
+    var fields = collectTranslatableFields(cvData).filter(function(f) {
+      return !isPathExcluded(f.path, excludedPaths);
+    });
 
     // Collect section titles to translate
     var sectionTasks = [];
     Object.keys(sectionsIn).forEach(function(secKey) {
+      if (excludedSectionTitles && excludedSectionTitles[secKey]) return;
       var sec = sectionsIn[secKey];
+      if (sec && sec.include === false) return;
       if (sec && typeof sec.title === 'string' && sec.title.trim()) {
         sectionTasks.push({ key: secKey, value: sec.title });
       }
@@ -327,6 +509,8 @@ var FreeTranslator = (function() {
     // Collect custom property names (e.g. skill group labels) to translate
     var propTasks = [];
     Object.keys(propNamesIn).forEach(function(pKey) {
+      if (excludedPropKeys && excludedPropKeys[pKey]) return;
+      if (isPathExcluded(pKey, excludedPaths)) return;
       var val = propNamesIn[pKey];
       if (typeof val === 'string' && val.trim()) {
         propTasks.push({ key: pKey, value: val });
@@ -392,7 +576,9 @@ var FreeTranslator = (function() {
     getServiceInfo: getServiceInfo,
     shouldSkipValue: shouldSkipValue,
     splitIntoChunks: splitIntoChunks,
+    deriveItemLabel: deriveItemLabel,
     collectTranslatableFields: collectTranslatableFields,
+    inspectTranslatableTree: inspectTranslatableTree,
     translateText: translateText,
     translateCvPayload: translateCvPayload
   };

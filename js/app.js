@@ -1184,6 +1184,13 @@ if (latexCompilerSelect) {
 var dontAskFreeTranslateSession = false;
 var freeTranslateAbortController = null;
 var freeTranslatePendingPair = { source: 'en', target: 'es' };
+var freeTranslateTreeCache = [];
+var freeTranslateSelection = {
+  excludedItems: {},
+  excludedSectionTitles: {},
+  excludedPropKeys: {},
+  expandedSections: {}
+};
 
 function getFreeTranslateLangLabel(code, uiIsEs) {
   if (code === 'es') return uiIsEs ? 'Español' : 'Spanish';
@@ -1198,6 +1205,232 @@ function updateFreeTranslateServerLabel() {
   var svcId = (svcSel && svcSel.value) || (state && state.freeTranslateService) || 'mymemory';
   var info = (typeof FreeTranslator !== 'undefined') ? FreeTranslator.getServiceInfo(svcId) : { host: 'api.mymemory.translated.net' };
   hostEl.textContent = info.host;
+}
+
+function buildFreeTranslateSnapshot() {
+  var cvCopy = JSON.parse(JSON.stringify(data || {}));
+  delete cvCopy.instances;
+  delete cvCopy._templates;
+  delete cvCopy.templates;
+  delete cvCopy._style;
+  delete cvCopy._activeInstanceName;
+  if (activeInstance && activeInstance.overwrites) {
+    applyOverwrites(cvCopy, activeInstance.overwrites);
+  }
+  var propNamesSnapshot = Object.assign(
+    {},
+    state.propertyNames || {},
+    (activeInstance && activeInstance.propertyNames) ? activeInstance.propertyNames : {}
+  );
+  return { cvCopy: cvCopy, propNamesSnapshot: propNamesSnapshot };
+}
+
+function isFreeTranslateChildChecked(sec, childKind, childId) {
+  if (childKind === 'heading') {
+    return !freeTranslateSelection.excludedSectionTitles[sec.key];
+  }
+  if (childKind === 'prop') {
+    return !freeTranslateSelection.excludedPropKeys[childId];
+  }
+  return !freeTranslateSelection.excludedItems[childId];
+}
+
+function setFreeTranslateSectionChecked(sec, checked) {
+  if (sec.hasSectionTitle) {
+    if (checked) delete freeTranslateSelection.excludedSectionTitles[sec.key];
+    else freeTranslateSelection.excludedSectionTitles[sec.key] = true;
+  }
+  for (var i = 0; i < sec.items.length; i++) {
+    var it = sec.items[i];
+    if (it.kind === 'prop') {
+      if (checked) delete freeTranslateSelection.excludedPropKeys[it.propKey];
+      else freeTranslateSelection.excludedPropKeys[it.propKey] = true;
+    } else {
+      if (checked) delete freeTranslateSelection.excludedItems[it.id];
+      else freeTranslateSelection.excludedItems[it.id] = true;
+    }
+  }
+}
+
+function getFreeTranslateCounts() {
+  var totalUnits = 0;
+  var selectedUnits = 0;
+  var selectedFields = 0;
+  var totalFields = 0;
+
+  for (var i = 0; i < freeTranslateTreeCache.length; i++) {
+    var sec = freeTranslateTreeCache[i];
+    if (sec.hasSectionTitle) {
+      totalUnits++;
+      totalFields++;
+      if (!freeTranslateSelection.excludedSectionTitles[sec.key]) {
+        selectedUnits++;
+        selectedFields++;
+      }
+    }
+    for (var j = 0; j < sec.items.length; j++) {
+      var it = sec.items[j];
+      var fCount = it.kind === 'prop' ? 1 : it.fields.length;
+      totalUnits++;
+      totalFields += fCount;
+      var isOn = it.kind === 'prop'
+        ? !freeTranslateSelection.excludedPropKeys[it.propKey]
+        : !freeTranslateSelection.excludedItems[it.id];
+      if (isOn) {
+        selectedUnits++;
+        selectedFields += fCount;
+      }
+    }
+  }
+  return { totalUnits: totalUnits, selectedUnits: selectedUnits, selectedFields: selectedFields, totalFields: totalFields };
+}
+
+function updateFreeTranslateScopeSummary() {
+  var isEs = state.langFilter === 'es';
+  var counts = getFreeTranslateCounts();
+  var sumEl = el('freeTranslateScopeSummary');
+  if (sumEl) {
+    sumEl.textContent = '(' + counts.selectedFields + ' / ' + counts.totalFields + ' ' + (isEs ? 'campos' : 'fields') + ')';
+  }
+  var confirmBtn = el('confirmFreeTranslateBtn');
+  if (confirmBtn && !freeTranslateAbortController) {
+    confirmBtn.disabled = counts.selectedFields === 0;
+  }
+}
+
+function renderFreeTranslateScopeList() {
+  var container = el('freeTranslateScopeList');
+  if (!container) return;
+  var isEs = state.langFilter === 'es';
+  container.innerHTML = '';
+
+  if (!freeTranslateTreeCache.length) {
+    var empty = document.createElement('div');
+    empty.className = 'tiny muted';
+    empty.style.padding = '8px';
+    empty.textContent = isEs ? 'No se encontraron campos traducibles en este CV.' : 'No translatable fields found in this CV.';
+    container.appendChild(empty);
+    updateFreeTranslateScopeSummary();
+    return;
+  }
+
+  freeTranslateTreeCache.forEach(function(sec) {
+    var childEntries = [];
+    if (sec.hasSectionTitle) {
+      childEntries.push({
+        kind: 'heading',
+        id: sec.key,
+        label: (isEs ? 'Título de sección: ' : 'Section heading: ') + '"' + sec.sectionTitleValue + '"',
+        fieldCount: 1
+      });
+    }
+    sec.items.forEach(function(it) {
+      childEntries.push({
+        kind: it.kind,
+        id: it.kind === 'prop' ? it.propKey : it.id,
+        label: it.label,
+        fieldCount: it.kind === 'prop' ? 1 : it.fields.length
+      });
+    });
+
+    var checkedCount = 0;
+    childEntries.forEach(function(c) {
+      if (isFreeTranslateChildChecked(sec, c.kind, c.id)) checkedCount++;
+    });
+    var allChecked = checkedCount === childEntries.length && childEntries.length > 0;
+    var someChecked = checkedCount > 0 && checkedCount < childEntries.length;
+    var isExpanded = !!freeTranslateSelection.expandedSections[sec.key];
+
+    var wrapper = document.createElement('div');
+    wrapper.style.cssText = 'border:1px solid oklch(from var(--color-text) l c h / .08); border-radius:var(--radius-sm); background:var(--color-surface);';
+
+    var headerRow = document.createElement('div');
+    headerRow.style.cssText = 'display:flex; align-items:center; gap:6px; padding:5px 8px;';
+
+    var toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'btn btn-xs btn-ghost';
+    toggleBtn.style.cssText = 'padding:0 4px; min-height:20px; width:20px; font-size:11px; flex-shrink:0;';
+    toggleBtn.textContent = isExpanded ? '▾' : '▸';
+    toggleBtn.title = isEs ? 'Mostrar u ocultar elementos' : 'Show or hide items';
+    toggleBtn.onclick = function() {
+      freeTranslateSelection.expandedSections[sec.key] = !isExpanded;
+      renderFreeTranslateScopeList();
+    };
+    headerRow.appendChild(toggleBtn);
+
+    var secCb = document.createElement('input');
+    secCb.type = 'checkbox';
+    secCb.checked = allChecked;
+    secCb.indeterminate = someChecked;
+    secCb.style.cssText = 'width:15px; height:15px; cursor:pointer; flex-shrink:0;';
+    secCb.onchange = function() {
+      setFreeTranslateSectionChecked(sec, secCb.checked);
+      renderFreeTranslateScopeList();
+    };
+    headerRow.appendChild(secCb);
+
+    var secLabel = document.createElement('span');
+    secLabel.className = 'tiny';
+    secLabel.style.cssText = 'font-weight:700; cursor:pointer; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    secLabel.textContent = sec.title;
+    secLabel.onclick = function() {
+      freeTranslateSelection.expandedSections[sec.key] = !isExpanded;
+      renderFreeTranslateScopeList();
+    };
+    headerRow.appendChild(secLabel);
+
+    var countBadge = document.createElement('span');
+    countBadge.className = 'tiny muted';
+    countBadge.style.cssText = 'font-size:11px; flex-shrink:0;';
+    countBadge.textContent = checkedCount + '/' + childEntries.length;
+    headerRow.appendChild(countBadge);
+
+    wrapper.appendChild(headerRow);
+
+    if (isExpanded && childEntries.length > 0) {
+      var childList = document.createElement('div');
+      childList.style.cssText = 'border-top:1px solid oklch(from var(--color-text) l c h / .06); padding:4px 8px 6px 28px; display:flex; flex-direction:column; gap:4px; background:var(--color-surface-offset);';
+
+      childEntries.forEach(function(c) {
+        var row = document.createElement('label');
+        row.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; line-height:1.3;';
+
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = isFreeTranslateChildChecked(sec, c.kind, c.id);
+        cb.style.cssText = 'width:14px; height:14px; cursor:pointer; flex-shrink:0;';
+        cb.onchange = function() {
+          if (c.kind === 'heading') {
+            if (cb.checked) delete freeTranslateSelection.excludedSectionTitles[sec.key];
+            else freeTranslateSelection.excludedSectionTitles[sec.key] = true;
+          } else if (c.kind === 'prop') {
+            if (cb.checked) delete freeTranslateSelection.excludedPropKeys[c.id];
+            else freeTranslateSelection.excludedPropKeys[c.id] = true;
+          } else {
+            if (cb.checked) delete freeTranslateSelection.excludedItems[c.id];
+            else freeTranslateSelection.excludedItems[c.id] = true;
+          }
+          renderFreeTranslateScopeList();
+        };
+        row.appendChild(cb);
+
+        var txt = document.createElement('span');
+        txt.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;' + (c.kind === 'heading' ? ' font-style:italic; opacity:0.85;' : '');
+        txt.textContent = c.label;
+        txt.title = c.label;
+        row.appendChild(txt);
+
+        childList.appendChild(row);
+      });
+
+      wrapper.appendChild(childList);
+    }
+
+    container.appendChild(wrapper);
+  });
+
+  updateFreeTranslateScopeSummary();
 }
 
 function openFreeTranslateModal(sourceLang, targetLang) {
@@ -1231,6 +1464,17 @@ function openFreeTranslateModal(sourceLang, targetLang) {
 
   var dontAskCheck = el('dontAskFreeTranslateCheck');
   if (dontAskCheck) dontAskCheck.checked = false;
+
+  // Dynamically inspect the active CV sections & elements (zero hardcoded section names)
+  var snap = buildFreeTranslateSnapshot();
+  freeTranslateTreeCache = FreeTranslator.inspectTranslatableTree(snap.cvCopy, state.sections || {}, snap.propNamesSnapshot);
+  freeTranslateSelection = {
+    excludedItems: {},
+    excludedSectionTitles: {},
+    excludedPropKeys: {},
+    expandedSections: {}
+  };
+  renderFreeTranslateScopeList();
 
   openModal('freeTranslateModal');
 }
@@ -1330,30 +1574,18 @@ async function executeFreeTranslate() {
   if (progWrap) progWrap.style.display = 'block';
   if (progBar) progBar.style.width = '4%';
 
-  // Build resolved CV data snapshot
-  var cvCopy = JSON.parse(JSON.stringify(data || {}));
-  delete cvCopy.instances;
-  delete cvCopy._templates;
-  delete cvCopy.templates;
-  delete cvCopy._style;
-  delete cvCopy._activeInstanceName;
-  if (activeInstance && activeInstance.overwrites) {
-    applyOverwrites(cvCopy, activeInstance.overwrites);
-  }
-
-  var propNamesSnapshot = Object.assign(
-    {},
-    state.propertyNames || {},
-    (activeInstance && activeInstance.propertyNames) ? activeInstance.propertyNames : {}
-  );
+  var snap = buildFreeTranslateSnapshot();
 
   freeTranslateAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
   try {
     var result = await FreeTranslator.translateCvPayload({
-      cvData: cvCopy,
+      cvData: snap.cvCopy,
       sections: state.sections || {},
-      propertyNames: propNamesSnapshot,
+      propertyNames: snap.propNamesSnapshot,
+      excludedPaths: freeTranslateSelection.excludedItems,
+      excludedSectionTitles: freeTranslateSelection.excludedSectionTitles,
+      excludedPropKeys: freeTranslateSelection.excludedPropKeys,
       sourceLang: freeTranslatePendingPair.source,
       targetLang: freeTranslatePendingPair.target,
       service: service,
@@ -1385,6 +1617,7 @@ async function executeFreeTranslate() {
     if (confirmBtnText) confirmBtnText.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
     if (cancelBtn) cancelBtn.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
     if (progWrap) progWrap.style.display = 'none';
+    updateFreeTranslateScopeSummary();
   }
 }
 
@@ -1393,6 +1626,24 @@ if (freeTranslateSvcSel) {
   freeTranslateSvcSel.onchange = function(e) {
     state.freeTranslateService = e.target.value;
     updateFreeTranslateServerLabel();
+  };
+}
+var freeTranslateAllBtn = el('freeTranslateSelectAllBtn');
+if (freeTranslateAllBtn) {
+  freeTranslateAllBtn.onclick = function() {
+    freeTranslateSelection.excludedItems = {};
+    freeTranslateSelection.excludedSectionTitles = {};
+    freeTranslateSelection.excludedPropKeys = {};
+    renderFreeTranslateScopeList();
+  };
+}
+var freeTranslateNoneBtn = el('freeTranslateSelectNoneBtn');
+if (freeTranslateNoneBtn) {
+  freeTranslateNoneBtn.onclick = function() {
+    freeTranslateTreeCache.forEach(function(sec) {
+      setFreeTranslateSectionChecked(sec, false);
+    });
+    renderFreeTranslateScopeList();
   };
 }
 var confirmFreeTransBtn = el('confirmFreeTranslateBtn');

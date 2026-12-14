@@ -365,6 +365,12 @@ function updateUITranslations() {
   if (ftCancel) ftCancel.textContent = isEs ? 'Solo cambiar idioma de interfaz' : 'Keep UI Language Only';
   var ftConfirm = el('confirmFreeTranslateBtnText');
   if (ftConfirm) ftConfirm.textContent = isEs ? 'Continuar y Traducir CV' : 'Proceed & Translate CV';
+  var ftScopeLbl = el('freeTranslateScopeLbl');
+  if (ftScopeLbl) ftScopeLbl.textContent = isEs ? 'Secciones y Elementos a Traducir' : 'Sections & Items to Translate';
+  var ftAllBtn = el('freeTranslateSelectAllBtn');
+  if (ftAllBtn) ftAllBtn.textContent = isEs ? 'Todos' : 'All';
+  var ftNoneBtn = el('freeTranslateSelectNoneBtn');
+  if (ftNoneBtn) ftNoneBtn.textContent = isEs ? 'Ninguno' : 'None';
 
   // 12. Add Section Modal Assistant Labels
   var addSecTitle = el('addSectionModalTitle');

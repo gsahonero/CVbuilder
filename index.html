@@ -440,7 +440,7 @@
 
 <!-- Free Online CV Translation Privacy & Options Modal -->
 <div id="freeTranslateModal" class="modal-backdrop" aria-hidden="true">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="freeTranslateTitleLbl" style="max-width:520px">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="freeTranslateTitleLbl" style="max-width:580px">
     <header>
       <strong id="freeTranslateTitleLbl">Free Online CV Translation</strong>
       <button class="btn btn-ghost" id="closeFreeTranslateModalBtn" aria-label="Close modal" style="min-height:auto; padding:4px 8px">&times;</button>
@@ -470,6 +470,21 @@
             <option value="inplace">Update Active CV In-Place</option>
           </select>
         </div>
+      </div>
+
+      <!-- Dynamic Sections & Elements Selector -->
+      <div style="border:1px solid oklch(from var(--color-text) l c h / .12); border-radius:var(--radius-md); overflow:hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); padding:8px 10px; background:var(--color-surface-offset); border-bottom:1px solid oklch(from var(--color-text) l c h / .08)">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0">
+            <span id="freeTranslateScopeLbl" class="tiny" style="font-weight:700">Sections &amp; Items to Translate</span>
+            <span id="freeTranslateScopeSummary" class="tiny muted" style="white-space:nowrap"></span>
+          </div>
+          <div style="display:flex; gap:6px; flex-shrink:0">
+            <button type="button" class="btn btn-xs btn-ghost" id="freeTranslateSelectAllBtn" style="padding:2px 7px; font-size:11px">All</button>
+            <button type="button" class="btn btn-xs btn-ghost" id="freeTranslateSelectNoneBtn" style="padding:2px 7px; font-size:11px">None</button>
+          </div>
+        </div>
+        <div id="freeTranslateScopeList" style="max-height:210px; overflow-y:auto; padding:6px 8px; display:flex; flex-direction:column; gap:4px"></div>
       </div>
 
       <div id="freeTranslateProgressWrap" style="display:none; background:var(--color-surface-offset); padding:var(--space-3); border-radius:var(--radius-md); border:1px solid oklch(from var(--color-text) l c h / .1)">
