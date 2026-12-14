@@ -278,9 +278,13 @@ function applyStyleToUI(styleObj) {
   var latexTpl = styleObj.latexTemplate || DEFAULT_LATEX_TEMPLATE;
   var htmlTpl = styleObj.htmlTemplate || DEFAULT_HTML_TEMPLATE;
 
-  // Migration: clean up obsolete legacy v0.4 personal templates
+  // Migration: clean up obsolete legacy v0.4 personal templates and broken v0.7-v0.9 makecvtitle overrides
   var hasMigration = false;
-  if (latexTpl.indexOf('Guillermo') !== -1 || latexTpl.indexOf('\\firstname{\\Huge') !== -1) {
+  if (
+    latexTpl.indexOf('Guillermo') !== -1 ||
+    latexTpl.indexOf('\\firstname{\\Huge') !== -1 ||
+    (latexTpl.indexOf('\\newlength{\\cvheaderwidth}') !== -1 && latexTpl.indexOf('\\renewcommand*{\\makecvtitle}') !== -1)
+  ) {
     latexTpl = DEFAULT_LATEX_TEMPLATE;
     hasMigration = true;
   }

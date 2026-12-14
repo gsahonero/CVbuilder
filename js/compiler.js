@@ -123,12 +123,12 @@ function renderTemplate(template, data, escapeFn) {
   }
 
   if (escapeFn === texEscape) {
-    // 1. Disambiguate LaTeX command argument braces: \cmd{{{tag}}} or }{{{tag}}} -> \cmd{ {{tag}} }
+    // 1. Disambiguate LaTeX command argument braces: \cmd{{{tag}}} or }{{{tag}}} -> \cmd{@@TEXBRACE@@{{tag}}@@TEXBRACE@@}
     var texCmdBraceRe = /(\\[a-zA-Z@*]+(?:\[[^\]]*\])*|\}|[a-zA-Z0-9_])\{(\{\{[a-zA-Z0-9_.-]+\}\})\}/g;
     var prevTex;
     do {
       prevTex = rendered;
-      rendered = rendered.replace(texCmdBraceRe, '$1{ $2 }');
+      rendered = rendered.replace(texCmdBraceRe, '$1{@@TEXBRACE@@$2@@TEXBRACE@@}');
     } while (rendered !== prevTex);
 
     // 2. Any remaining standalone {{{tag}}} in LaTeX should be normalized to {{tag}}
@@ -149,6 +149,10 @@ function renderTemplate(template, data, escapeFn) {
     if (val === null || val === undefined) return '';
     return escapeFn ? escapeFn(String(val)) : String(val);
   });
+
+  if (escapeFn === texEscape) {
+    rendered = rendered.replace(/@@TEXBRACE@@/g, '');
+  }
 
   return rendered;
 }
@@ -468,6 +472,9 @@ function buildTemplateContext(format) {
   };
 
   // Handle profile photo metadata for LaTeX and HTML templates
+  if (root.basics && root.basics.homepage) {
+    root.basics.homepage_clean = String(root.basics.homepage).trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  }
   if (data && data.basics && data.basics.photo) {
     var photoStr = String(data.basics.photo).trim();
     if (photoStr) {
@@ -848,10 +855,10 @@ function renderAutoSectionLatex(key, val) {
         if (!visVal[g].length) return;
         var gLabel = latexText(getPropertyName(itemPath, g));
         var csv = visVal[g].map(function(x) { return typeof x === 'string' ? x : (x.name || x.label || x.language || ''); }).filter(Boolean).join(', ');
-        if (csv) tex += '\\cvitemwithcomment{' + gLabel + '}{\\parbox[t]{0.85\\textwidth}{' + latexText(csv) + '}}{}\n';
+        if (csv) tex += '\\cvitem{' + gLabel + '}{' + latexText(csv) + '}\n';
       } else if (visVal[g] != null) {
         var kLabel = latexText(getPropertyName(itemPath, g));
-        tex += '\\cvitemwithcomment{' + kLabel + '}{\\parbox[t]{0.85\\textwidth}{' + latexText(String(visVal[g])) + '}}{}\n';
+        tex += '\\cvitem{' + kLabel + '}{' + latexText(String(visVal[g])) + '}\n';
       }
     });
     return tex;
@@ -962,7 +969,13 @@ function renderAutoSectionLatex(key, val) {
           if (cCsv) texDescParts.push('\\textit{Courses:} ' + cCsv);
         }
 
-        var desc = texDescParts.join('\n\n');
+        var desc = '';
+        for (var dp = 0; dp < texDescParts.length; dp++) {
+          if (dp > 0) {
+            desc += (texDescParts[dp].indexOf('\\begin{itemize}') === 0) ? '\n' : '\\\\\n';
+          }
+          desc += texDescParts[dp];
+        }
         
         if (!title1 && !title2 && !dateStr && !locStr && !deptStr && desc) {
           tex += '\\cvitem{}{' + desc + '}\n';
@@ -1026,7 +1039,7 @@ function getTextAlignLatex(align) {
   switch(align) {
     case 'center': return '\\centering';
     case 'right': return '\\raggedleft';
-    case 'left': return '\\raggedright';
+    case 'left':
     case 'justify':
     default: return '';
   }
