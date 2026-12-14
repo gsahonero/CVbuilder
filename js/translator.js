@@ -44,6 +44,7 @@ var FreeTranslator = (function() {
     picture: true,
     firstname: true,
     lastname: true,
+    full_name: true,
     authors: true,
     doi: true,
     isbn: true,
@@ -141,7 +142,6 @@ var FreeTranslator = (function() {
     var topKey = parts[0].toLowerCase();
     var leafKey = parts[parts.length - 1].toLowerCase();
     if (SKIP_KEYS[topKey] || NON_SECTION_TOP_KEYS[topKey] || topKey.indexOf('_') === 0) return false;
-    if (topKey === 'skills') return false;
     if (SKIP_KEYS[leafKey] || leafKey.indexOf('_') === 0) return false;
     return true;
   }
@@ -153,11 +153,6 @@ var FreeTranslator = (function() {
 
     var lowerKey = String(key || '').toLowerCase();
     if (SKIP_KEYS[lowerKey] || lowerKey.indexOf('_') === 0) return true;
-
-    // Skip individual skill items (e.g. "JavaScript", "Go", "Rust", "Docker") to prevent mangling tech names
-    if (path && (path === 'skills' || path.indexOf('skills.') === 0)) {
-      return true;
-    }
 
     // Skip URLs, domains, emails, file paths
     if (/^https?:\/\//i.test(trimmed) || /^www\./i.test(trimmed)) return true;
@@ -258,6 +253,29 @@ var FreeTranslator = (function() {
     return text;
   }
 
+  /**
+   * Cleans up common machine-translation punctuation artifacts (mismatched curly
+   * quotes like `"San Pablo”`, accidental trailing colons/periods that break
+   * moderncv's `, ` separators, etc.) while preserving intentional punctuation.
+   */
+  function postProcessTranslation(orig, translated) {
+    if (typeof translated !== 'string' || !translated) return translated;
+    var out = translated.trim();
+    var src = typeof orig === 'string' ? orig.trim() : '';
+
+    // Normalize mismatched straight+curly double quotes (e.g. `"San Pablo”` -> `"San Pablo"`)
+    if ((out.indexOf('"') !== -1 && (out.indexOf('”') !== -1 || out.indexOf('“') !== -1))) {
+      out = out.replace(/[“”]/g, '"');
+    }
+
+    // Strip accidental trailing colon/period added by MT when source did not end with one
+    if (src && !/[:.!?]$/.test(src)) {
+      out = out.replace(/[:.]+$/g, '').trim();
+    }
+
+    return out;
+  }
+
   async function translateSingleLine(line, sourceLang, targetLang, serviceId, signal) {
     if (!line || !line.trim()) return line;
 
@@ -296,7 +314,7 @@ var FreeTranslator = (function() {
       }
     }
 
-    var joined = translatedChunks.join(' ').replace(/\s{2,}/g, ' ').trim();
+    var joined = postProcessTranslation(body, translatedChunks.join(' ').replace(/\s{2,}/g, ' ').trim());
     _cache[cacheKey] = joined;
     return prefix + joined;
   }
@@ -449,6 +467,7 @@ var FreeTranslator = (function() {
       } else if (Array.isArray(node)) {
         for (var i = 0; i < node.length; i++) {
           var elItem = node[i];
+          if (elItem && typeof elItem === 'object' && elItem.selected === false) continue;
           var elPath = path ? (path + '.' + i) : String(i);
           var isTopArr = (path === keyName);
           var nextItem = isTopArr ? elItem : curItemObj;
@@ -580,12 +599,21 @@ var FreeTranslator = (function() {
           if (!isNodeVisible(subPath, visCtx, null, secKey, null)) continue;
           var subFields = collectTranslatableFields(node[subKey], subPath, subKey, visCtx, null, secKey, null);
           if (subFields.length > 0) {
-            var previewVal = typeof node[subKey] === 'string' ? node[subKey].trim().split(/\r?\n/)[0] : '';
-            var shortPrev = previewVal.length > 48 ? (previewVal.slice(0, 45) + '...') : previewVal;
+            var previewVal = '';
+            if (typeof node[subKey] === 'string') {
+              previewVal = node[subKey].trim().split(/\r?\n/)[0];
+            } else if (Array.isArray(node[subKey])) {
+              previewVal = subFields.map(function(sf) { return sf.value; }).join(', ');
+            }
+            var shortPrev = previewVal.length > 52 ? (previewVal.slice(0, 49) + '...') : previewVal;
+            var groupDisplay = (secPropKeys.indexOf(subPath) !== -1 && propNamesIn[subPath])
+              ? propNamesIn[subPath].trim()
+              : formatKeyLabel(subKey);
             items.push({
               id: subPath,
               kind: 'field',
-              label: formatKeyLabel(subKey) + (shortPrev ? ': ' + shortPrev : ''),
+              propKey: secPropKeys.indexOf(subPath) !== -1 ? subPath : null,
+              label: groupDisplay + (shortPrev ? ': ' + shortPrev : ''),
               fields: subFields
             });
           }
@@ -600,9 +628,12 @@ var FreeTranslator = (function() {
         });
       }
 
-      // Include rendered propertyNames as sub-items if present
+      // Include any remaining rendered propertyNames not already attached to a field item
+      var coveredPropKeys = {};
+      items.forEach(function(it) { if (it.propKey) coveredPropKeys[it.propKey] = true; });
       for (var p = 0; p < secPropKeys.length; p++) {
         var pKey = secPropKeys[p];
+        if (coveredPropKeys[pKey]) continue;
         var pKeyFmt = formatKeyLabel(pKey.split('.').pop());
         var pVal = propNamesIn[pKey].trim();
         var pLabel = (pKeyFmt.toLowerCase() === pVal.toLowerCase()) ? pVal : (pKeyFmt + ': ' + pVal);
@@ -692,7 +723,7 @@ var FreeTranslator = (function() {
     visibleTree.forEach(function(s) {
       visibleSecMap[s.key] = true;
       s.items.forEach(function(it) {
-        if (it.kind === 'prop' && it.propKey) {
+        if (it.propKey) {
           renderedPropKeyMap[it.propKey] = true;
         }
       });
@@ -727,14 +758,18 @@ var FreeTranslator = (function() {
     onProgress(0, total, '');
 
     var overwrites = {};
+    var unchangedPaths = [];
     var translatedSections = JSON.parse(JSON.stringify(sectionsIn));
-    var translatedProps = JSON.parse(JSON.stringify(propNamesIn));
+    var translatedProps = {};
 
     for (var i = 0; i < fields.length; i++) {
       if (signal && signal.aborted) throw new Error('ABORTED');
       var f = fields[i];
       var translated = await translateText(f.value, sourceLang, targetLang, service, signal);
       overwrites[f.path] = translated;
+      if (translated && f.value && translated.trim() === f.value.trim() && f.value.trim().split(/\s+/).length >= 3) {
+        unchangedPaths.push(f.path);
+      }
       done++;
       onProgress(done, total, f.path);
       if (i < fields.length - 1) {
@@ -772,7 +807,9 @@ var FreeTranslator = (function() {
       overwrites: overwrites,
       sections: translatedSections,
       propertyNames: translatedProps,
-      translatedCount: done
+      translatedCount: done,
+      unchangedCount: unchangedPaths.length,
+      unchangedPaths: unchangedPaths
     };
   }
 

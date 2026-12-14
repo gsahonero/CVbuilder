@@ -932,6 +932,11 @@ function renderEditor(){
       : (isEs ? 'Instancia Adaptada:' : 'Tailored Instance:');
     var descText = t('changes_apply_this_only');
 
+    var showUntranslatedOnly = !!(typeof state !== 'undefined' && state.showUntranslatedOnly);
+    var filterBtnHtml = isTranslated
+      ? '  <button class="btn btn-xs ' + (showUntranslatedOnly ? 'btn-primary' : 'btn-ghost') + '" id="instanceBannerUntranslatedBtn" style="border:1px solid oklch(from var(--color-primary) l c h / .35)">' + (isEs ? (showUntranslatedOnly ? '✓ Solo sin traducir' : '🔍 Ver sin traducir') : (showUntranslatedOnly ? '✓ Untranslated Only' : '🔍 Review Untranslated')) + '</button>'
+      : '';
+
     banner.innerHTML = ''
       + '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap">'
       + '  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:var(--text-sm)">'
@@ -943,14 +948,23 @@ function renderEditor(){
       + '<div class="tiny muted" style="line-height:1.4">' + esc(descText) + '</div>'
       + '<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:2px">'
       + '  <button class="btn btn-xs btn-ghost" id="instanceBannerBackBtn" style="border:1px solid oklch(from var(--color-text) l c h / .2)">' + esc(t('switch_to_master')) + '</button>'
+      + filterBtnHtml
       + (overrideCount > 0 ? '  <button class="btn btn-xs ' + (isTranslated ? 'btn-ghost' : 'btn-primary') + '" id="instanceBannerMergeBtn"' + (isTranslated ? ' style="border:1px solid oklch(from var(--color-text) l c h / .16); color:var(--color-text-muted)"' : '') + '>' + esc(t('merge_all_to_master')) + '</button>' : '')
       + '</div>';
     host.appendChild(banner);
 
     // Bind event handlers
     banner.querySelector('#instanceBannerBackBtn').onclick = function() {
+      if (typeof state !== 'undefined') state.showUntranslatedOnly = false;
       loadInstance('None (Master CV)');
     };
+    var untransBtn = banner.querySelector('#instanceBannerUntranslatedBtn');
+    if (untransBtn) {
+      untransBtn.onclick = function() {
+        state.showUntranslatedOnly = !state.showUntranslatedOnly;
+        renderEditor();
+      };
+    }
     var mergeBtn = banner.querySelector('#instanceBannerMergeBtn');
     if (mergeBtn) {
       mergeBtn.onclick = function() {
@@ -1039,16 +1053,15 @@ function renderEditor(){
     if (!state.sections[k]) state.sections[k] = {};
     state.sections[k].title = newTitle;
 
-    if (!data._sections) data._sections = {};
-    if (!data._sections[k]) data._sections[k] = {};
-    data._sections[k].title = newTitle;
-
     if (activeInstance && currentInstanceName !== 'None (Master CV)') {
       if (!activeInstance.sections) activeInstance.sections = {};
       if (!activeInstance.sections[k]) activeInstance.sections[k] = {};
       activeInstance.sections[k].title = newTitle;
       saveCurrentInstance();
     } else {
+      if (!data._sections) data._sections = {};
+      if (!data._sections[k]) data._sections[k] = {};
+      data._sections[k].title = newTitle;
       saveCurrentDatabase();
     }
 
@@ -1090,6 +1103,36 @@ function renderEditor(){
   if(isObj(value)) ed.appendChild(renderObjectFields([k],value));
   else if(Array.isArray(value)) ed.appendChild(renderArrayFields(k,value));
   bindPropRename(host);
+
+  if (typeof state !== 'undefined' && state.showUntranslatedOnly && activeInstance && currentInstanceName !== 'None (Master CV)') {
+    var visibleCount = 0;
+    ed.querySelectorAll('.propcard').forEach(function(pc) {
+      var wrap = pc.querySelector('.field-wrapper');
+      var trBtn = pc.querySelector('.field-translate-btn');
+      var hasTranslatable = !!(trBtn && trBtn.style.display !== 'none');
+      var isAlreadyOverridden = !!(wrap && wrap.classList.contains('overridden'));
+      if (!hasTranslatable || isAlreadyOverridden) {
+        pc.style.display = 'none';
+      } else {
+        visibleCount++;
+      }
+    });
+    ed.querySelectorAll('.entry').forEach(function(ent) {
+      var anyVis = Array.prototype.some.call(ent.querySelectorAll('.propcard'), function(pc) {
+        return pc.style.display !== 'none';
+      });
+      if (!anyVis) ent.style.display = 'none';
+    });
+    if (visibleCount === 0) {
+      var doneMsg = document.createElement('div');
+      doneMsg.className = 'tiny muted';
+      doneMsg.style.cssText = 'padding:16px; text-align:center; border:1px dashed oklch(from var(--color-text) l c h / .15); border-radius:var(--radius-md);';
+      doneMsg.textContent = isEs
+        ? '✓ Todos los campos traducibles de esta sección ya tienen traducción.'
+        : '✓ All translatable fields in this section are already translated.';
+      ed.appendChild(doneMsg);
+    }
+  }
 }
 
 function isSkillLikeGroup(val) {

@@ -195,10 +195,21 @@ function prepareContext(item, parentData, format) {
   
   if ('proficiency' in item) {
     if (isObj(item.proficiency)) {
-      ctx.proficiency_desc = 'writes ' + (item.proficiency.writes || '') + 
-                             ', reads ' + (item.proficiency.reads || '') + 
-                             ', speaks ' + (item.proficiency.speaks || '') + 
-                             ', listens ' + (item.proficiency.listens || '');
+      var isDocEsProf = (typeof state !== 'undefined' && state.langFilter === 'es') || (typeof state !== 'undefined' && state.sections && Object.keys(state.sections).some(function(k) {
+        var title = (state.sections[k] && state.sections[k].title) || '';
+        return /educaci[oó]n|experiencia|habilidades|idiomas|proyectos/i.test(title);
+      }));
+      if (isDocEsProf) {
+        ctx.proficiency_desc = 'escribe ' + (item.proficiency.writes || '') +
+                               ', lee ' + (item.proficiency.reads || '') +
+                               ', habla ' + (item.proficiency.speaks || '') +
+                               ', escucha ' + (item.proficiency.listens || '');
+      } else {
+        ctx.proficiency_desc = 'writes ' + (item.proficiency.writes || '') +
+                               ', reads ' + (item.proficiency.reads || '') +
+                               ', speaks ' + (item.proficiency.speaks || '') +
+                               ', listens ' + (item.proficiency.listens || '');
+      }
     } else {
       ctx.proficiency_desc = String(item.proficiency || '');
     }
@@ -516,7 +527,8 @@ function buildTemplateContext(format) {
   });
 
   // Handle research_interests metadata and fallback label for LaTeX and HTML
-  var resInterestsRaw = (data && data.basics && data.basics.research_interests) || (data && data.research_interests) || '';
+  // Read from `root` first so activeInstance.overwrites are preserved!
+  var resInterestsRaw = (root && root.basics && root.basics.research_interests) || (root && root.research_interests) || (data && data.basics && data.basics.research_interests) || (data && data.research_interests) || '';
   if (typeof resInterestsRaw === 'object' && resInterestsRaw) {
     if (Array.isArray(resInterestsRaw)) {
       resInterestsRaw = resInterestsRaw.map(function(x) { return typeof x === 'string' ? x : (x.name || x.description || ''); }).filter(Boolean).join(', ');
@@ -543,7 +555,13 @@ function buildTemplateContext(format) {
   var isEs = isDocEs;
   var ensureBasicsLabel = function(field, defaultText) {
     var fullPath = 'basics.' + field;
-    root.labels.basics[field] = getPropertyName(fullPath, defaultText);
+    var resolved = getPropertyName(fullPath, defaultText);
+    // Do not let untouched English initPropertyNames() defaults (e.g. "Research interests")
+    // override localized Spanish headings when the document language is Spanish.
+    if (isEs && resolved && resolved.toLowerCase() === human(field).toLowerCase()) {
+      resolved = defaultText;
+    }
+    root.labels.basics[field] = resolved;
   };
 
   ensureBasicsLabel('firstname', isEs ? 'Nombre' : 'First Name');
@@ -789,8 +807,12 @@ function renderAutoSectionHtml(key, val) {
         var subheader = orgInstDept || it.company || it.publisher || it.vendor || profVal || it.fluency || (it.level ? (it.institution ? (it.institution + ' (' + it.level + ')') : it.level) : '') || '';
         
         var descParts = [];
+        var isDocEsEntry = (typeof state !== 'undefined' && state.langFilter === 'es') || (typeof state !== 'undefined' && state.sections && Object.keys(state.sections).some(function(sk) {
+          var st = (state.sections[sk] && state.sections[sk].title) || '';
+          return /educaci[oó]n|experiencia|habilidades|idiomas|proyectos/i.test(st);
+        }));
         if (it.dissertation) {
-          descParts.push('<em>Dissertation:</em> ' + htmlEscape(it.dissertation));
+          descParts.push('<em>' + (isDocEsEntry ? 'Tesis:' : 'Dissertation:') + '</em> ' + htmlEscape(it.dissertation));
         }
         var mainDesc = it.description || it.details || it.summary || it.value || it.text || it.content || '';
         if (mainDesc) {
@@ -807,7 +829,7 @@ function renderAutoSectionHtml(key, val) {
 
         if (Array.isArray(it.courses) && it.courses.length) {
           var cCsv = it.courses.map(function(c){ return typeof c === 'string' ? c : (c.name || ''); }).filter(Boolean).join(', ');
-          if (cCsv) descParts.push('<em>Courses:</em> ' + cCsv);
+          if (cCsv) descParts.push('<em>' + (isDocEsEntry ? 'Cursos:' : 'Courses:') + '</em> ' + cCsv);
         }
 
         var desc = descParts.join('<br>');
@@ -948,8 +970,12 @@ function renderAutoSectionLatex(key, val) {
         var deptStr = latexText(deptName);
         
         var texDescParts = [];
+        var isDocEsTex = (typeof state !== 'undefined' && state.langFilter === 'es') || (typeof state !== 'undefined' && state.sections && Object.keys(state.sections).some(function(sk) {
+          var st = (state.sections[sk] && state.sections[sk].title) || '';
+          return /educaci[oó]n|experiencia|habilidades|idiomas|proyectos/i.test(st);
+        }));
         if (it.dissertation) {
-          texDescParts.push('Dissertation: \\textit{' + latexText(it.dissertation) + '}');
+          texDescParts.push((isDocEsTex ? 'Tesis: ' : 'Dissertation: ') + '\\textit{' + latexText(it.dissertation) + '}');
         }
         var mainTexDesc = latexText(it.description || it.details || it.summary || it.value || it.text || it.content || '');
         if (mainTexDesc) {
@@ -966,7 +992,7 @@ function renderAutoSectionLatex(key, val) {
 
         if (Array.isArray(it.courses) && it.courses.length) {
           var cCsv = latexText(it.courses.map(function(c){ return typeof c === 'string' ? c : (c.name || ''); }).filter(Boolean).join(', '));
-          if (cCsv) texDescParts.push('\\textit{Courses:} ' + cCsv);
+          if (cCsv) texDescParts.push('\\textit{' + (isDocEsTex ? 'Cursos:' : 'Courses:') + '} ' + cCsv);
         }
 
         var desc = '';

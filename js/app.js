@@ -1562,7 +1562,8 @@ function applyTranslatedCvResult(result, targetLang, mode, customInstanceName, s
       if (!activeInstance.overwrites) activeInstance.overwrites = {};
       Object.assign(activeInstance.overwrites, result.overwrites);
       activeInstance.sections = result.sections;
-      activeInstance.propertyNames = result.propertyNames;
+      if (!activeInstance.propertyNames) activeInstance.propertyNames = {};
+      Object.assign(activeInstance.propertyNames, result.propertyNames || {});
       activeInstance.translation = {
         sourceLang: resolvedSource,
         targetLang: targetLang,
@@ -1572,7 +1573,7 @@ function applyTranslatedCvResult(result, targetLang, mode, customInstanceName, s
       applyOverwrites(data, result.overwrites);
     }
     state.sections = result.sections;
-    state.propertyNames = result.propertyNames;
+    Object.assign(state.propertyNames, result.propertyNames || {});
     saveCurrentDatabase();
     updateInstanceSelector();
     renderAll();
@@ -1621,10 +1622,16 @@ function applyTranslatedCvResult(result, targetLang, mode, customInstanceName, s
 
   loadInstance(instanceName);
   saveCurrentDatabase();
+  var extraNote = '';
+  if (result.unchangedCount && result.unchangedCount > 0) {
+    extraNote = isEs
+      ? (' (' + result.unchangedCount + ' sin cambios)')
+      : (' (' + result.unchangedCount + ' unchanged)');
+  }
   showToast(
     isEs
-      ? 'CV traducido (' + result.translatedCount + ' campos) → Instancia "' + instanceName + '".'
-      : 'CV translated (' + result.translatedCount + ' fields) → Instance "' + instanceName + '".',
+      ? 'CV traducido (' + result.translatedCount + ' campos' + extraNote + ') → Instancia "' + instanceName + '".'
+      : 'CV translated (' + result.translatedCount + ' fields' + extraNote + ') → Instance "' + instanceName + '".',
     'success',
     4500
   );
